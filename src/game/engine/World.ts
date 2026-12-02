@@ -32,6 +32,9 @@ import { generateItem, rollRarity } from "../economy/loot";
 import { ECHO_DELAY, ECHO_POWER, PRISM_MULT, STORM_EVERY, STORM_FORKS, STORM_FORK_POWER, STORM_FORK_RANGE, STORM_POWER, doubleChance, prismChance, tripleChance } from "../data/apex";
 import type { EquipmentItem } from "../progression/profile";
 import { SignatureRuntime, hasSignatures } from "../signatures/runtime";
+import { scaleReckoningBoss, type ReckoningSpec } from "../bosses/reckoning";
+import { AwakeningRuntime } from "../combat/awakening";
+import { CrownRuntime, courtPer, fieldsCrowned, hallStrike, legionStrike, wardensVigil } from "../summons/crowns";
 
 export const ARENA = { minX: 44, maxX: 596, minY: 8, maxY: 142, width: 640, depth: 150, homeX: 190, homeY: 78 } as const;
 export const FIXED_DT = 1 / 60;
@@ -86,6 +89,8 @@ export interface WorldOptions {
   cryptSlot?: EquipSlot;
   /** Rift Tyrant: this week's boss and twist. */
   tyrant?: { bossId: string; twist: TwistId | null };
+  /** Reckoning: the Sovereign, the tier and the Crowns a win pays (bosses/reckoning.ts). */
+  reckoning?: ReckoningSpec;
 }
 
 interface WaveRunner {
@@ -204,8 +209,10 @@ export class World {
   /** The bound King's Court bonus for the army, recomputed when the army changes. */
   get courtBonus(): number {
     const army = this.summonEntities().filter((s) => !s.summon?.temporary);
-    if (!army.some((s) => s.defId === "crownless_king" && !s.dead)) return 0;
-    return 0.03 * Math.max(0, army.length - 1);
+    const king = army.find((s) => s.defId === "crownless_king" && !s.dead);
+    if (!king) return 0;
+    // Crowned, the King's Court grows (summons/crowns.ts).
+    return courtPer(king) * Math.max(0, army.length - 1);
   }
 
   /** Set while a card covers the field: essence orbs wait instead of fading. */
@@ -257,6 +264,11 @@ export class World {
   /** Rift Tyrant: this week's boss and twist, and how many times its bar has broken. */
   readonly tyrant: { bossId: string; twist: TwistId | null } | null;
   tyrantBreaks = 0;
+  /** Reckoning: what is fought (null in any other mode), and until when its Sovereign stands staggered. */
+  readonly reckoning: ReckoningSpec | null;
+  staggerUntil = -1;
+  /** Reckoning: its outcome has been sent (`reckoning_end`). */
+  private reckoningSent = false;
   private tyrantFinal: number | null = null;
   /** Damage the warrior took this farming cycle, and the last cycle's share of their health. */
   private cycleHurt = 0;
@@ -287,6 +299,15 @@ export class World {
   readonly allyWells: { pos: Vec2; until: number; next: number; ownerId: number }[] = [];
   /** The warrior's last signature blow (a Mirror Knight shadow's echo carries a share of it). */
   lastSigHit: { amount: number; at: number } | null = null;
+  /**
+   * The Monarch Army's crowned rules (summons/crowns.ts). Null without a crowned shadow on the field:
+   * then nothing of them runs.
+   */
+  crowns: CrownRuntime | null = null;
+  /** The awakened path's rule (combat/awakening.ts). Null while the path is dormant. */
+  awaken: AwakeningRuntime | null = null;
+  /** Set while an awakened path's rule strikes: its hits charge nothing (its kills do). */
+  pathStrike = false;
 
   private noteSovShadows(): void {
     const ids = new Set(this.loadout.summons.map((s) => s.defId));
@@ -304,16 +325,20 @@ export class World {
     this.rng = new Rng(opts.seed ?? (this.stage * 7919 + 17));
     this.cryptSlot = opts.cryptSlot ?? "weapon";
     this.tyrant = opts.tyrant ?? null;
+    this.reckoning = this.mode === "reckoning" && opts.reckoning ? { ...opts.reckoning } : null;
     this.regionWaves =
       this.mode === "vault" ? vaultWaves() : this.mode === "rift" ? riftWaves(this.stage) : this.mode === "crypt" ? cryptWaves(this.stage) : this.mode === "trial" ? regionForStage(this.stage).waves(this.stage).slice(0, 1) : regionForStage(this.stage).waves(this.stage);
     if (this.mode === "vault") this.modeGoldMult = VAULT_GOLD_MULT;
     this.cooldowns = { arc_slash: 0, thunder_strike: 0, shadow_dash: 0, soul_burst: 0, void_nova: 0, ascendant_fury: 0, blade_tempest: 0, chain_hook: 0, blood_pact: 0 };
     this.player = createPlayer(this.allocId(), opts.loadout, { x: ARENA.homeX, y: ARENA.homeY });
     this.entities.set(this.player.id, this.player);
+    if (this.reckoning) this.events.push({ type: "reckoning_start", defId: this.reckoning.sovereign, tier: this.reckoning.tier });
     this.events.push({ type: "spawn", id: this.player.id, kind: "player", defId: "ascendant", pos: { ...this.player.pos } });
     for (const s of opts.loadout.summons) this.deploySummon(s, true);
     this.noteSovShadows();
     if (hasSignatures(opts.loadout.signatures)) this.sig = new SignatureRuntime(this);
+    if (fieldsCrowned(opts.loadout.summons)) this.crowns = new CrownRuntime(this);
+    if (opts.loadout.awakening) this.awaken = new AwakeningRuntime(this, { ...opts.loadout.awakening });
   }
 
   allocId(): number {
@@ -345,6 +370,11 @@ export class World {
     }
     this.loadout = loadout;
     this.noteSovShadows();
+    if (!this.crowns && fieldsCrowned(loadout.summons)) this.crowns = new CrownRuntime(this);
+    if (loadout.awakening) {
+      if (this.awaken) this.awaken.a = { ...loadout.awakening };
+      else this.awaken = new AwakeningRuntime(this, { ...loadout.awakening });
+    } else this.awaken = null;
     if (this.sig) this.sig.setLoadout();
     else if (hasSignatures(loadout.signatures)) this.sig = new SignatureRuntime(this);
     this.player.stats = { ...loadout.stats };
@@ -357,6 +387,7 @@ export class World {
         ent.stats = { ...s.stats };
         ent.hp = Math.round(ent.stats.maxHp * f);
         ent.level = s.level;
+        if (ent.summon && (s.crown ?? 0) >= 1) ent.summon.crown = s.crown;
         if (ent.defId !== s.defId) {
           // Evolution mid-run: swap identity in place.
           ent.defId = s.defId;
@@ -797,6 +828,7 @@ export class World {
     this.integrate(dt);
     this.updateProjectiles(dt);
     this.updateHazards(dt);
+    if (this.awaken) this.awaken.update(dt);
     if (this.allyWells.length > 0) tickAllyWells(this, dt);
     this.updateOrbs(rawDt);
     this.updateTelegraphs(dt);
@@ -867,6 +899,8 @@ export class World {
             // A cycle is complete: catch a breath, and let the controller decide where the next one is fought.
             this.cycles += 1;
             this.restoreAfterCycle();
+            // A farming cycle is a fight of its own: the Warden's oath is answered again.
+            if (this.crowns) this.crowns.vigilSpent = false;
             this.lastCycleHurt = this.player.stats.maxHp > 0 ? this.cycleHurt / this.player.stats.maxHp : 0;
             this.cycleHurt = 0;
             this.events.push({ type: "encounters_cleared", stage: this.stage, cycle: this.cycles, hurt: this.lastCycleHurt });
@@ -917,6 +951,7 @@ export class World {
     if (this.player.dead && this.phase !== "defeat" && this.phase !== "victory") {
       this.phase = "defeat";
       this.events.push({ type: "player_defeated", stage: this.stage, wave: this.wave, mode: this.mode });
+      if (this.reckoning) this.sendReckoningEnd(false);
     }
   }
 
@@ -952,8 +987,21 @@ export class World {
     }
     this.phase = "victory";
     this.phaseTimer = 1.2;
-    if (this.mode === "boss" || this.mode === "trial" || this.mode === "tyrant") this.celebrate(99);
+    if (this.mode === "boss" || this.mode === "trial" || this.mode === "tyrant" || this.mode === "reckoning") this.celebrate(99);
     this.events.push({ type: "stage_cleared", stage: this.stage, mode: this.mode, wave: this.wave, time: this.modeTime });
+    if (this.reckoning) this.sendReckoningEnd(true);
+  }
+
+  /** The Reckoning's fight proper so far, in world seconds (from the end of the entrance). */
+  get reckoningSeconds(): number {
+    return this.bossEngagedAt < 0 ? 0 : Math.round((this.time - this.bossEngagedAt) * 100) / 100;
+  }
+
+  private sendReckoningEnd(won: boolean): void {
+    const r = this.reckoning;
+    if (!r || this.reckoningSent) return;
+    this.reckoningSent = true;
+    this.events.push({ type: "reckoning_end", defId: r.sovereign, tier: r.tier, won, seconds: this.reckoningSeconds, crowns: won ? r.crowns : 0 });
   }
 
   private startWave(n: number): void {
@@ -991,11 +1039,12 @@ export class World {
   }
 
   private startBossIntro(): void {
-    const def = enemyDef(this.mode === "tyrant" && this.tyrant ? this.tyrant.bossId : bossForStage(this.stage, this.mode));
+    const def = enemyDef(this.reckoning ? this.reckoning.sovereign : this.mode === "tyrant" && this.tyrant ? this.tyrant.bossId : bossForStage(this.stage, this.mode));
     const base = stageScale(this.stage);
     const gate = bossScale(this.stage);
     const scale = { ...base, hp: base.hp * gate.hp, attack: base.attack * gate.attack };
-    const boss = createEnemy(this.allocId(), def, { x: ARENA.maxX - 70, y: ARENA.homeY }, scale, this.stage, this.mode !== "trial");
+    // A Reckoning's Sovereign is already bound: it leaves no essence.
+    const boss = createEnemy(this.allocId(), def, { x: ARENA.maxX - 70, y: ARENA.homeY }, scale, this.stage, this.mode !== "trial" && this.mode !== "reckoning");
     boss.kind = "boss";
     if (this.stage === 1 && this.mode !== "trial") {
       // The first Warden is a lesson, not a wall: always the same, shown honestly in its forecast.
@@ -1009,7 +1058,8 @@ export class World {
       boss.stats.maxHp = Math.round(boss.stats.maxHp * 1.15);
       boss.hp = boss.stats.maxHp;
     }
-    if (this.stage > 1 && this.mode !== "trial") {
+    if (this.reckoning) scaleReckoningBoss(boss, this.loadout, this.reckoning.tier, this.reckoning.sovereign);
+    else if (this.stage > 1 && this.mode !== "trial") {
       boss.stats.maxHp = Math.round(boss.stats.maxHp * bossHealthLift(this.stage));
       boss.hp = boss.stats.maxHp;
     }
@@ -1330,6 +1380,8 @@ export class World {
     if (ordinary) this.perfectCrit = false;
     const res = this.dealDamage(p, target, (forceCrit ? 1.5 : 1) * power, echo === 2 ? "lightning" : "physical", forceCrit, 1, forceCrit, undefined, echo || undefined);
     if (!res) return;
+    // Hall of Blades: a crowned Mirror Knight's images strike each blow again.
+    if (this.crowns) hallStrike(this, target, res.amount);
     this.gainEnergy(6);
     this.basicHits += 1;
     if (this.time < this.pactUntil && !p.dead) {
@@ -1357,20 +1409,28 @@ export class World {
     const path = this.loadout.weaponPath;
     if (path === "stormblade" && this.rng.chance(STORMBLADE_CHAIN_CHANCE)) {
       const others = hostilesWithin(p, this.entities.values(), 160).filter((o) => o.id !== target.id && !o.dead);
+      let to = target;
       if (others.length > 0) {
         const o = others[0] as Combatant;
         this.events.push({ type: "chain", from: { ...target.pos }, to: { ...o.pos }, color: 0x4ee6ff });
         this.dealDamage(p, o, 0.6, "lightning", false);
+        to = o;
       }
+      // Thunderhead: every arc builds the storm.
+      if (this.awaken) this.awaken.onArc(to);
     } else if (path === "infernal") {
       addStatus(target, { kind: "burn", remaining: 3, value: p.stats.attack * INFERNAL_BURN_FRACTION, sourceId: p.id });
       for (const o of factionWithin(target.pos, target.faction, this.entities.values(), 55)) {
         if (o.id !== target.id && o.faction === "enemy") this.dealDamage(p, o, 0.35, "fire", false);
       }
+      // Sunfire: the burns stack.
+      if (this.awaken) this.awaken.onBurn(target);
     } else if (path === "voidfang" && !target.dead && target.kind !== "boss" && target.hp / target.stats.maxHp < VOIDFANG_EXECUTE_THRESHOLD) {
       this.events.push({ type: "hit", targetId: target.id, sourceId: p.id, amount: Math.round(target.hp), crit: true, pos: { ...target.pos }, element: "void", faction: "enemy", targetKind: target.kind, heavy: true });
       target.hp = 0;
       this.kill(target, p.id);
+      // Event Horizon: the executed collapses into a singularity.
+      if (this.awaken) this.awaken.onExecute(target.pos);
     }
     // Apex. Every draw waits on its rank: a warrior without Apex draws nothing more than before.
     const apex = this.loadout.apex;
@@ -1485,6 +1545,8 @@ export class World {
     // on-hit effects they set off): at three blows a swing AUTO would otherwise cast the Fury back
     // to back. A kill is a kill, whoever lands it, and charges as before.
     if (this.apexStrike && !kill) return;
+    // An awakened path's rule charges nothing by striking either.
+    if (this.pathStrike && !kill) return;
     // Signature skills' hits charge nothing either (their kills charge as any kill does).
     if (this.sigStrike !== null && !kill) return;
     // Ascendant Fury never pays for the next one: nothing charges it while it runs (its cut, its
@@ -1511,6 +1573,8 @@ export class World {
     // Dark Majesty: a fielded Void Queen shadow's presence weighs on the foes near her.
     if (this.sovShadows.void_queen && source.faction === "ally") bonus *= majesty(this, target);
     if (this.sig && source.faction === "ally") bonus *= this.sig.allyBonus(source, target);
+    // Black Coronation: while the field kneels, the army's blows land harder.
+    if (this.crowns && source.faction === "ally") bonus *= this.crowns.allyMult();
     const block = this.blockFactor(target, blockFromX ?? source.pos.x, heavy);
     bonus *= block;
     const fx = this.loadout.mods.gearEffects;
@@ -1597,6 +1661,14 @@ export class World {
       if (s) s.value = target.shield;
       if (target.shield <= 0) target.statuses = target.statuses.filter((x) => x.kind !== "shield");
     }
+    // Warden's Vigil: a crowned Warden's oath takes the blow that would fell the warrior, once a fight.
+    if (this.crowns && target === this.player && target.hp - remaining <= 0) {
+      const keep = wardensVigil(this, remaining);
+      if (keep !== null) {
+        remaining = 0;
+        target.hp = Math.max(target.hp, keep);
+      }
+    }
     target.hp -= remaining;
     if (target.kind === "player") this.cycleHurt += Math.max(0, remaining);
     target.hitFlash = 0.12;
@@ -1673,9 +1745,12 @@ export class World {
     if (isBoss) {
       this.events.push({ type: "shake", strength: 18 });
       this.events.push({ type: "freeze", duration: 0.35 });
-      const item = generateItem(this.rng, this.stage, rollRarity(this.rng, this.stage, true));
-      this.pendingLoot.push({ item });
-      this.events.push({ type: "loot", pos: { ...e.pos } });
+      // A Reckoning pays Crowns, nothing else.
+      if (!this.reckoning) {
+        const item = generateItem(this.rng, this.stage, rollRarity(this.rng, this.stage, true));
+        this.pendingLoot.push({ item });
+        this.events.push({ type: "loot", pos: { ...e.pos } });
+      }
     } else if (this.mode === "crypt") {
       // The Crypt is about targeted gear: only elites drop, always for today's slot, a tier up.
       if (e.enemy?.elite) {
@@ -2006,6 +2081,8 @@ export class World {
         // The finisher throws them away from where he (and his army) stood, as before the flurry.
         if (final) this.applyKnockback(e, { x: u.originX, y: u.originY }, 260);
       }
+      // The Legion Strike: with a crowned shadow on the field, the whole army cuts with the last blow.
+      if (final && this.crowns) legionStrike(this, lead);
       this.events.push({ type: "cast", id: p.id, ability: "ascendant_fury", pos: { ...p.pos }, facing: p.facing, targetPos: lead ? { ...lead.pos } : enemies[0] ? { ...enemies[0].pos } : null, strike: u.strikes });
       this.events.push({ type: "shake", strength: final ? 14 : 4 });
     }

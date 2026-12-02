@@ -455,7 +455,11 @@ export const SIG_CROWN_SHARE = 0.02;
  * ranks, evolutions and mastery; the crown on top. 1 with none equipped.
  */
 export function signatureDamageMult(p: Profile): number {
-  const l = signatureLoadout(p);
+  return signatureLoadoutMult(signatureLoadout(p));
+}
+
+/** The same, from a loadout's signature part (the World reads it to size a Reckoning). */
+export function signatureLoadoutMult(l: SignatureLoadout): number {
   if (l.equipped.length === 0) return 1;
   let add = 0;
   for (const e of l.equipped) add += SIG_BOSS_SHARE[e.id] * signatureRankMult(e.rank) * (e.evolution ? SIG_EVOLVED_FACTOR : 1) * (e.evolution && e.mastery >= 2 ? SIG_MASTER_FACTOR : 1);

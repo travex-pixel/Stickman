@@ -13,12 +13,16 @@ import type { SignatureLoadout } from "../data/signatures";
 import { signatureLoadout } from "./signatures";
 import { isSovereign } from "../data/sovereigns";
 import { SOVEREIGN_ENDURANCE } from "../data/summons";
+import { AWAKENINGS } from "../data/monarch";
+import type { AwakeningLoadout } from "../combat/awakening";
 
 export interface DeployedSummonLoadout {
   instanceId: string;
   defId: string;
   level: number;
   stats: CombatStats;
+  /** Its crown (1 to 3); absent when uncrowned (data/monarch.ts). */
+  crown?: number;
 }
 
 /** Everything the simulation needs to know about the player; derived from the profile, never mutated by the world. */
@@ -45,6 +49,8 @@ export interface PlayerLoadout {
   apex: ApexRanks;
   /** Signature skills equipped (none: the world fights exactly as before). */
   signatures: SignatureLoadout;
+  /** The chosen path's awakening (combat/awakening.ts); absent while dormant. */
+  awakening?: AwakeningLoadout;
 }
 
 /** The deployed shadows that actually take the field (never more than the army's slots). */
@@ -74,7 +80,9 @@ export function buildLoadout(profile: Profile): PlayerLoadout {
       instanceId: s.instanceId,
       defId: s.defId,
       level: s.level,
-      stats: isSovereign(s.defId) ? sovereignEndurance(summonStats(s, armyMods), stats) : summonStats(s, armyMods),
+      // A crowned legendary endures as a bound Sovereign does.
+      stats: isSovereign(s.defId) || (s.crown ?? 0) >= 1 ? sovereignEndurance(summonStats(s, armyMods), stats) : summonStats(s, armyMods),
+      ...((s.crown ?? 0) >= 1 ? { crown: s.crown } : {}),
     })),
     command: profile.summons.command,
     autoCast: profile.player.autoCast,
@@ -85,7 +93,18 @@ export function buildLoadout(profile: Profile): PlayerLoadout {
     abilityRanks: { ...profile.player.abilityRanks },
     apex: { ...noApex(), ...profile.player.apex },
     signatures: signatureLoadout(profile),
+    ...awakeningLoadout(profile),
   };
+}
+
+/** The chosen path's awakening, when it has one: its rank, and whether its signature pairing is equipped. */
+function awakeningLoadout(profile: Profile): { awakening?: AwakeningLoadout } {
+  const path = profile.player.weaponPath;
+  if (path === "none") return {};
+  const rank = profile.player.awakening?.[path] ?? 0;
+  if (rank < 1) return {};
+  const paired = signatureLoadout(profile).equipped.some((e) => e.id === AWAKENINGS[path].pairs);
+  return { awakening: { path, rank, paired } };
 }
 
 export function summonRole(defId: string) {

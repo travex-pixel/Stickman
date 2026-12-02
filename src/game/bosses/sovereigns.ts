@@ -6,6 +6,7 @@ import { clamp, dist, type Vec2 } from "../engine/math";
 import { addStatus, hasStatus } from "../combat/statuses";
 import { expectedBlow } from "../combat/damage";
 import { hold, startCharge, startSlam, startSweep, startSwing, startVolley } from "./hollowWarden";
+import { answerMechanic, staggerMult } from "./reckoning";
 
 /**
  * THE RIFT SOVEREIGNS (data/sovereigns.ts): the region-last gates from stage 61.
@@ -337,6 +338,7 @@ export function onManualDash(w: World, from: Vec2): void {
   bs.pattern = "idle";
   bs.patternTimer = SHATTER_STAGGER + 0.4;
   w.setState(b, "stagger", SHATTER_STAGGER);
+  answerMechanic(w, b, "mirror_guard");
 }
 
 function segmentDistance(c: Vec2, a: Vec2, b: Vec2): number {
@@ -443,6 +445,7 @@ function startRods(w: World, b: Combatant, target: Combatant): void {
     spots.push({ x: ARENA.minX + 40 + band * (i - 1) + w.rng.next() * band * 0.8, y: ARENA.minY + 14 + w.rng.next() * (ARENA.maxY - ARENA.minY - 28) });
   }
   s.rods = [];
+  if (w.reckoning) s.rodCharged = false;
   spots.forEach((at, i) => {
     const rod = w.spawnEnemy("storm_rod", { pos: at, minion: true, ownerId: b.id });
     rod.enemy!.sovPart = { kind: "rod", fixture: true, index: i + 1, ownerId: b.id };
@@ -457,6 +460,7 @@ function startRods(w: World, b: Combatant, target: Combatant): void {
     w.schedule(ROD_CHARGE, () => {
       if (rod.dead || b.dead || w.phase !== "boss") return;
       s.tele.delete(rod.id);
+      if (w.reckoning) s.rodCharged = true;
       const hit = allies(w).filter((e) => dist(e.pos, rod.pos) < ROD_RADIUS);
       sendMechanic(w, b, "storm_rods", "strike", { index: i + 1, pos: rod.pos, to: { x: rod.pos.x, y: ARENA.minY - 120 }, radius: ROD_RADIUS, targets: hit.map((e) => e.id) });
       w.events.push({ type: "shake", strength: 6 });
@@ -519,6 +523,7 @@ function strikeChain(w: World, b: Combatant): void {
   sendMechanic(w, b, "storm_chain", "end", { pos: spot, radius: CHAIN_RANGE, countered: path.length <= 1 });
   s.spot = null;
   finish(w, b, 0.8, 0.5);
+  if (path.length <= 1) answerMechanic(w, b, "storm_chain");
 }
 
 function startTide(w: World, b: Combatant, target: Combatant): void {
@@ -539,12 +544,17 @@ function strikeTide(w: World, b: Combatant): void {
   w.events.push({ type: "attack_swing", id: b.id, kind: "boss", heavy: true, pos: { ...b.pos }, facing: b.facing });
   w.events.push({ type: "shake", strength: 10 });
   sendMechanic(w, b, "storm_tide", "strike", { pos: spot, to: end, radius: TIDE_HALF, duration: 0.6, targets: hit.map((e) => e.id) });
+  let landed = 0;
   for (const e of hit) {
-    if (w.dealDamage(b, e, TIDE_POWER, "void", true)) w.applyKnockback(e, { x: e.pos.x - b.facing * 40, y: e.pos.y }, 320);
+    if (w.dealDamage(b, e, TIDE_POWER, "void", true)) {
+      landed += 1;
+      w.applyKnockback(e, { x: e.pos.x - b.facing * 40, y: e.pos.y }, 320);
+    }
   }
   sendMechanic(w, b, "storm_tide", "end", { pos: end, radius: TIDE_HALF });
   s.spot = null;
   finish(w, b, 0.9, 0.6);
+  if (landed === 0) answerMechanic(w, b, "storm_tide");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -565,6 +575,7 @@ function startWell(w: World, b: Combatant): void {
   s.tele.set(-1, w.addTelegraph(center, WELL_CORE, WELL_WARN + WELL_TIME, "circle", 1, 0, C_VOID));
   w.sovZones.push({ pos: { ...center }, radius: WELL_CORE, until: w.time + WELL_WARN + WELL_TIME });
   sendMechanic(w, b, "void_well", "warn", { index: s.wells, pos: center, to: center, radius: WELL_CORE, duration: WELL_WARN });
+  if (w.reckoning) s.wellCaught = false;
 }
 
 function tickWell(w: World, b: Combatant, dt: number): void {
@@ -592,13 +603,14 @@ function tickWell(w: World, b: Combatant, dt: number): void {
     bs.burstNext = (bs.burstNext ?? 0) - dt;
     if (bs.burstNext <= 0) {
       bs.burstNext = 0.5;
-      for (const e of allies(w)) if (dist(e.pos, center) < WELL_CORE) w.dealDamage(b, e, WELL_POWER, "void", false);
+      for (const e of allies(w)) if (dist(e.pos, center) < WELL_CORE && w.dealDamage(b, e, WELL_POWER, "void", false) && w.reckoning) s.wellCaught = true;
     }
   }
   if (bs.patternTimer <= 0) {
     sendMechanic(w, b, "void_well", "end", { index: s.wells, pos: center, radius: WELL_CORE });
     s.spot = null;
     finish(w, b, 0.7, 0.4);
+    if (w.reckoning && s.wellCaught === false) answerMechanic(w, b, "void_well");
   }
 }
 
@@ -663,10 +675,17 @@ function tickEclipse(w: World, b: Combatant, target: Combatant): void {
   const hit = allies(w).filter((e) => dist(e.pos, spot) < ECLIPSE_RADIUS);
   w.events.push({ type: "shake", strength: 12 });
   sendMechanic(w, b, "void_eclipse", "strike", { pos: b.pos, to: spot, radius: ECLIPSE_RADIUS, targets: hit.map((e) => e.id) });
-  for (const e of hit) if (w.dealDamage(b, e, ECLIPSE_POWER, "void", true)) w.applyKnockback(e, spot, 240);
+  let landed = 0;
+  for (const e of hit) {
+    if (w.dealDamage(b, e, ECLIPSE_POWER, "void", true)) {
+      landed += 1;
+      w.applyKnockback(e, spot, 240);
+    }
+  }
   sendMechanic(w, b, "void_eclipse", "end", { pos: spot, radius: ECLIPSE_RADIUS });
   s.spot = null;
   finish(w, b, 0.8, 0.6);
+  if (landed === 0) answerMechanic(w, b, "void_eclipse");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -686,6 +705,7 @@ export function sovereignIncoming(w: World, b: Combatant, amount: number, source
     reflect(w, b, s, amount, sourceId);
   } else if (w.time < s.exposedUntil) m *= 1 + EXPOSED_BONUS;
   if (s.court.length > 0) m *= courtShield(s.court.length);
+  if (w.reckoning) m *= staggerMult(w);
   return amount * m;
 }
 
@@ -724,17 +744,25 @@ export function onPartFell(w: World, e: Combatant): void {
       s.tele.delete(e.id);
       sendMechanic(w, owner, "storm_rods", "end", { index: part.index, pos: e.pos, radius: ROD_RADIUS, countered: struck });
     }
+    // Every rod of the planting felled before any charged.
+    if (w.reckoning && struck && s.rods.length === 0 && s.rodCharged === false) answerMechanic(w, owner, "storm_rods");
   } else if (part.kind === "courtier") {
     const at = s.court.indexOf(e.id);
     if (at < 0) return;
     s.court.splice(at, 1);
-    if (s.court.length === 0) sendMechanic(w, owner, "void_court", "end", { pos: owner.pos, radius: 60, countered: struck });
+    if (s.court.length === 0) {
+      sendMechanic(w, owner, "void_court", "end", { pos: owner.pos, radius: 60, countered: struck });
+      if (struck) answerMechanic(w, owner, "void_court");
+    }
   } else {
     const at = s.images.indexOf(e.id);
     if (at < 0) return;
     s.images.splice(at, 1);
     if (struck) sendMechanic(w, owner, "mirror_split", "strike", { index: part.index, pos: e.pos, radius: e.radius, targets: [e.id] });
-    if (s.images.length === 0) sendMechanic(w, owner, "mirror_split", "end", { pos: owner.pos, radius: 46, countered: struck });
+    if (s.images.length === 0) {
+      sendMechanic(w, owner, "mirror_split", "end", { pos: owner.pos, radius: 46, countered: struck });
+      if (struck) answerMechanic(w, owner, "mirror_split");
+    }
   }
 }
 

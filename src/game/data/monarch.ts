@@ -45,9 +45,9 @@ export interface ReckoningTierDef {
 }
 
 export const RECKONING_TIER_DEFS: Readonly<Record<ReckoningTier, ReckoningTierDef>> = {
-  1: { tier: 1, name: "Reckoning I", targetSeconds: 60, threat: 0.06, firstClearCrowns: 6, repeatCrowns: 2 },
-  2: { tier: 2, name: "Reckoning II", targetSeconds: 75, threat: 0.1, firstClearCrowns: 10, repeatCrowns: 3 },
-  3: { tier: 3, name: "Reckoning III", targetSeconds: 90, threat: 0.15, firstClearCrowns: 16, repeatCrowns: 4 },
+  1: { tier: 1, name: "Reckoning I", targetSeconds: 60, threat: 0.07, firstClearCrowns: 6, repeatCrowns: 2 },
+  2: { tier: 2, name: "Reckoning II", targetSeconds: 75, threat: 0.13, firstClearCrowns: 10, repeatCrowns: 3 },
+  3: { tier: 3, name: "Reckoning III", targetSeconds: 90, threat: 0.28, firstClearCrowns: 16, repeatCrowns: 4 },
 };
 
 /** Reckonings fought per day, across every Sovereign (a first clear of a tier spends none). */

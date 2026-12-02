@@ -51,7 +51,9 @@ export interface SummonState {
   /** A body a Sovereign shadow raised (a Mirror image, a shadow courtier): its raiser's id. Never a shade. */
   sovOwnerId?: number;
   /** Sovereign shadows only (summons/sovereignShadows.ts): the kit's own clocks. */
-  sov?: { cd1: number; cd2: number; ult: number; guardUntil: number; lastUlt: number };
+  sov?: { cd1: number; cd2: number; ult: number; guardUntil: number; lastUlt: number; /** A crowned Sovereign's fourth ability. */ cd3?: number };
+  /** Its crown, 1 to 3 (data/monarch.ts); absent when uncrowned. */
+  crown?: number;
 }
 
 export interface EnemyState {
@@ -116,6 +118,9 @@ export interface SovereignBossState {
   uses: number;
   /** Where the coming images or courtiers will rise (shown during the warning). */
   pending: Vec2[];
+  /** Reckonings only: a rod of the latest planting has charged; the latest well's core caught someone. */
+  rodCharged?: boolean;
+  wellCaught?: boolean;
 }
 
 export interface BossState {

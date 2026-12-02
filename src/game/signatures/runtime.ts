@@ -470,11 +470,15 @@ export class SignatureRuntime {
     if (hasStatus(target, "void_mark")) bonus *= 1 + VOID_MARK.bonus;
     const prev = w.sigStrike;
     w.sigStrike = sig;
+    let res: { amount: number; crit: boolean } | null;
     try {
-      return w.dealDamage(w.player, target, power * signatureRankMult(rank), o.element ?? "void", o.heavy ?? false, bonus, undefined, o.fromX);
+      res = w.dealDamage(w.player, target, power * signatureRankMult(rank), o.element ?? "void", o.heavy ?? false, bonus, undefined, o.fromX);
     } finally {
       w.sigStrike = prev;
     }
+    // An awakened path's pairing with this skill (combat/awakening.ts).
+    if (res && w.awaken) w.awaken.onSignatureHit(sig, target);
+    return res;
   }
 
   /** Put a signature status on a foe (and say so). */

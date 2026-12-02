@@ -7,6 +7,7 @@ import { factionWithin, hostilesWithin, isHidden, lowestHpFraction, mostDangerou
 import { ARENA } from "../engine/World";
 import { PART_REACH, priorityPart } from "../bosses/sovereigns";
 import { isSovereignShadow, sovereignShadowTurn, tickSovereignKit } from "./sovereignShadows";
+import { legendMight, secondDecree } from "./crowns";
 
 /**
  * Summons are first-class combatants with their own AI per role and a shared command layer.
@@ -241,8 +242,11 @@ function tryActive(world: World, s: Combatant, target: Combatant, nearby: Combat
       world.addTelegraph({ x: ARENA.minX, y }, 22, 0.6, "line", 1, ARENA.maxX - ARENA.minX, 0xe9c97a, false);
       world.schedule(0.6, () => {
         if (s.dead) return;
-        for (const e of world.entities.values()) if (!e.dead && e.faction === "enemy" && Math.abs(e.pos.y - y) < 22) world.dealDamage(s, e, 2.6, "void", true);
+        // Crowned, the King strikes with a Sovereign's might, and a second lane falls (The King Returns).
+        const might = legendMight(world, s);
+        for (const e of world.entities.values()) if (!e.dead && e.faction === "enemy" && Math.abs(e.pos.y - y) < 22) world.dealDamage(s, e, 2.6, "void", true, might);
         world.events.push({ type: "shake", strength: 6 });
+        if ((s.summon?.crown ?? 0) >= 1) secondDecree(world, s, y);
       });
       world.events.push({ type: "summon_ability", id: s.id, defId: s.defId, ability: "Royal Decree", pos: { ...s.pos } });
       world.setState(s, "cast", 0.6);
@@ -336,8 +340,10 @@ function tryActive(world: World, s: Combatant, target: Combatant, nearby: Combat
     case "hollow_warden": {
       const close = hostilesWithin(s, world.entities.values(), 140);
       if (close.length < 2 && target.kind !== "boss") return false;
+      // Crowned, the Warden's verdict falls with a Sovereign's might.
+      const might = legendMight(world, s);
       for (const e of close) {
-        world.dealDamage(s, e, 3, "void", true);
+        world.dealDamage(s, e, 3, "void", true, might);
         world.applyKnockback(e, s.pos, 300);
       }
       world.events.push({ type: "summon_ability", id: s.id, defId: s.defId, ability: "Rift Verdict", pos: { ...s.pos } });

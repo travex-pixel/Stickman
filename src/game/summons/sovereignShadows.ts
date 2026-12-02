@@ -7,6 +7,7 @@ import { factionWithin, isHidden } from "../combat/targeting";
 import { isSovereign, type SovereignMechanic } from "../data/sovereigns";
 import { SOVEREIGN_MIGHT } from "../data/summons";
 import { ECHO_HALF, sendMechanic, warriorBlow } from "../bosses/sovereigns";
+import { CROWN_MIGHT, castCrownAbility, crownCooldown, crownOfEntity } from "./crowns";
 
 /**
  * SOVEREIGN SHADOWS: a Rift Sovereign bound to the army wields its own mechanics against the
@@ -68,7 +69,10 @@ export { SOVEREIGN_MIGHT };
 
 /** How much harder than its own attack a Sovereign shadow's mechanic lands (at least 1). */
 export function sovereignMight(w: World, s: Combatant): number {
-  return Math.max(1, (SOVEREIGN_MIGHT * warriorBlow(w)) / Math.max(1, s.stats.attack));
+  const might = Math.max(1, (SOVEREIGN_MIGHT * warriorBlow(w)) / Math.max(1, s.stats.attack));
+  // Crowns 2 and 3 raise it (summons/crowns.ts); uncrowned and at crown 1 it is as it was.
+  const c = crownOfEntity(s);
+  return c >= 2 ? might * (CROWN_MIGHT[c] ?? 1) : might;
 }
 
 /** A blow of the shadow's kit: `power` of its might. */
@@ -131,6 +135,8 @@ function announce(w: World, s: Combatant, ability: string, pos: Vec2 = s.pos): v
 function kit(s: Combatant) {
   const sum = s.summon!;
   if (!sum.sov) sum.sov = { cd1: 2.5, cd2: 4, ult: SHADOW_ULT_COOLDOWN * 0.5, guardUntil: -1, lastUlt: -Infinity };
+  // A crowned Sovereign's fourth ability keeps its own clock (first ready a few seconds in).
+  if (sum.sov.cd3 === undefined && (sum.crown ?? 0) >= 1) sum.sov.cd3 = 5;
   return sum.sov;
 }
 
@@ -143,6 +149,7 @@ export function tickSovereignKit(s: Combatant, dt: number): void {
   k.cd1 = Math.max(0, k.cd1 - dt);
   k.cd2 = Math.max(0, k.cd2 - dt);
   k.ult = Math.max(0, k.ult - dt);
+  if (k.cd3 !== undefined) k.cd3 = Math.max(0, k.cd3 - dt);
   s.summon!.abilityCooldown = Math.min(k.cd1, k.cd2);
 }
 
@@ -158,6 +165,11 @@ export function sovereignShadowTurn(w: World, s: Combatant, target: Combatant): 
   if (!w.loadout.autoCast && k.ult <= 0 && (w.boss || list.length >= 3)) {
     k.ult = SHADOW_ULT_COOLDOWN;
     sovereignUltimate(w, s);
+    return true;
+  }
+  // Crowned: its fourth ability on its own cooldown (summons/crowns.ts).
+  if (k.cd3 !== undefined && k.cd3 <= 0 && castCrownAbility(w, s, sovereignMight(w, s))) {
+    k.cd3 = crownCooldown(s.defId);
     return true;
   }
   switch (s.defId as SovereignShadowId) {

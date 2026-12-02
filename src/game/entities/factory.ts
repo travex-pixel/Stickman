@@ -110,6 +110,7 @@ export function createSummon(id: number, s: DeployedSummonLoadout, pos: Vec2, co
       sameTargetTime: 0,
       expiresAt: Infinity,
       temporary: false,
+      ...(s.crown ? { crown: s.crown } : {}),
     },
   };
 }

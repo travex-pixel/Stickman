@@ -63,7 +63,8 @@ import { WEAPON_PATHS } from "./progression/weaponPaths";
 import { retireTip, takeTip, tipOpen, WEAPON_PATH_DOT } from "./progression/tips";
 import { weaponPathWaiting } from "./progression/milestones";
 import { awakenPath as awakenPathRule, canStartReckoning, crownShadow as crownShadowRule } from "./progression/monarch";
-import type { ReckoningTier } from "./data/monarch";
+import { RECKONING_TIER_DEFS, type ReckoningTier } from "./data/monarch";
+import { RECKONING_STAGE, type ReckoningSpec } from "./bosses/reckoning";
 import type { SovereignId } from "./data/sovereigns";
 import { describeReward, verifyCode } from "./economy/codes";
 import { generateItem } from "./economy/loot";
@@ -121,8 +122,24 @@ export type Modal =
   | { kind: "technique"; id: AbilityId }
   /** A signature skill found: its reveal (the full rite for legendary and mythic, a short one otherwise). */
   | { kind: "signature_reveal"; id: SignatureId }
-  | { kind: "mode_result"; mode: ModeId; title: string; subtitle: string; lines: { label: string; value: string; tone?: "gold" | "jade" | "violet" }[]; success: boolean; record?: boolean; items?: EquipmentItem[]; tyrant?: { claimed: number; newTiers: number[]; score: number } }
+  | { kind: "mode_result"; mode: ModeId; title: string; subtitle: string; lines: { label: string; value: string; tone?: "gold" | "jade" | "violet" }[]; success: boolean; record?: boolean; items?: EquipmentItem[]; tyrant?: { claimed: number; newTiers: number[]; score: number }; reckoning?: ReckoningResult }
   | { kind: "rank_up"; from: number; to: number; rewards: string[] };
+
+/** A Reckoning's outcome, for its result card (mode_result's `reckoning`). */
+export interface ReckoningResult {
+  sovereign: SovereignId;
+  tier: ReckoningTier;
+  won: boolean;
+  /** The fight proper, in seconds, and the tier's best (0 = never cleared). */
+  seconds: number;
+  best: number;
+  newBest: boolean;
+  /** Crowns paid (0 on a loss), and whether this clear spent a key (a repeat clear). */
+  crowns: number;
+  keySpent: boolean;
+  /** The tier this win opened, if any. */
+  unlocked: ReckoningTier | null;
+}
 
 export interface Toast {
   id: number;
@@ -468,7 +485,9 @@ export class GameController {
     this.world?.dispose();
     const loadout = buildLoadout(this.profile);
     const started = new Date();
-    this.world = new World({ stage, loadout, mode, seed: (Date.now() ^ (stage * 2654435761)) >>> 0, cryptSlot: cryptSlot(), tyrant: mode === "tyrant" ? tyrantForWeek(started) : undefined });
+    const reckoning = mode === "reckoning" ? (this.nextReckoning ?? undefined) : undefined;
+    this.nextReckoning = null;
+    this.world = new World({ stage, loadout, mode, seed: (Date.now() ^ (stage * 2654435761)) >>> 0, cryptSlot: cryptSlot(), tyrant: mode === "tyrant" ? tyrantForWeek(started) : undefined, reckoning });
     this.cues.reset();
     this.run = newTally(mode);
     this.run.startedAt = started;
@@ -481,6 +500,7 @@ export class GameController {
       }
     }
     if (mode === "boss") this.run.farmStage = this.challengeFrom;
+    if (mode === "reckoning") this.run.farmStage = this.challengeFrom;
     this.renderer?.setWorld(this.world);
     this.hudStore.set(this.world.snapshot());
     // Back to farming: anything held back during the fight can show now.
@@ -558,10 +578,11 @@ export class GameController {
   /** Leave a mode early or after its result and return to the campaign frontier. */
   returnToCampaign(): void {
     this.userGesture();
-    const retreat = (this.world?.mode === "boss" || this.world?.mode === "hunt") && this.world.phase !== "victory" && this.world.phase !== "defeat";
+    const retreat = (this.world?.mode === "boss" || this.world?.mode === "hunt" || this.world?.mode === "reckoning") && this.world.phase !== "victory" && this.world.phase !== "defeat";
+    const reckoning = this.world?.mode === "reckoning";
     this.closeModal();
     this.startRun(this.profile.progress.currentStage, "campaign");
-    if (retreat) this.toast("You withdrew. The boss waits for your return.", "info");
+    if (retreat) this.toast(reckoning ? "You withdrew. The Reckoning cost nothing." : "You withdrew. The boss waits for your return.", "info");
   }
 
   private commitTimer: ReturnType<typeof setTimeout> | null = null;
@@ -720,7 +741,8 @@ export class GameController {
               p.progress.bossKills += 1;
               // First clears pay a core at the stage-clear screen; repeat kills have a chance here.
               const repeat = (this.world?.stage ?? 1) <= p.progress.bestStage;
-              if (repeat && this.rng.chance(REPEAT_BOSS_CORE_CHANCE)) {
+              // A Reckoning pays Crowns only.
+              if (repeat && this.world?.mode !== "reckoning" && this.rng.chance(REPEAT_BOSS_CORE_CHANCE)) {
                 p.player.riftCores += 1;
                 this.toast("Rift Core recovered", "essence");
               }
@@ -805,6 +827,7 @@ export class GameController {
           else if (e.mode === "campaign") this.onFarmingDefeat(e.stage);
           else if (e.mode === "boss") this.onBossDefeat(e.stage);
           else if (e.mode === "tyrant") this.onTyrantEnd(true);
+          else if (e.mode === "reckoning") this.onReckoningEnd(false);
           else this.enqueueModal({ kind: "mode_result", mode: e.mode as ModeId, title: "You fell", subtitle: MODES[e.mode as ModeId].name, lines: [{ label: "Kills", value: `${this.run.kills}` }, { label: "Gold kept", value: `${this.run.gold}` }], success: false });
           break;
         case "elite_spawn": {
@@ -891,6 +914,7 @@ export class GameController {
       if (cleared.mode === "boss") this.onBossVictory(cleared.stage);
       else if (cleared.mode === "hunt") this.onHuntVictory(cleared.stage);
       else if (cleared.mode === "tyrant") this.onTyrantEnd(false);
+      else if (cleared.mode === "reckoning") this.onReckoningEnd(true);
       else this.onModeCleared(cleared.mode as ModeId, cleared.wave, cleared.time);
     }
     if (dirty) {
@@ -2222,10 +2246,74 @@ export class GameController {
    */
   startReckoning(sovereign: SovereignId, tier: ReckoningTier): boolean {
     this.userGesture();
-    const can = canStartReckoning(this.profile, sovereign, tier);
-    this.sfx("error", { volume: 0.4 });
-    this.toast(can.ok ? "Reckonings are not open yet" : can.reason, "warn");
-    return false;
+    this.refreshKeys();
+    const p = this.profile;
+    const can = canStartReckoning(p, sovereign, tier);
+    const world = this.world;
+    if (!can.ok || !world?.farming || world.player.dead || this.pending) {
+      this.sfx("error", { volume: 0.4 });
+      this.toast(!can.ok ? can.reason : "Your warrior is regrouping", "warn");
+      return false;
+    }
+    // A first clear pays its reward; a cleared tier pays the repeat reward and spends a key on the win.
+    const def = RECKONING_TIER_DEFS[tier];
+    const first = tier > p.modes.reckoning[sovereign].cleared;
+    this.nextReckoning = { sovereign, tier, crowns: first ? def.firstClearCrowns : def.repeatCrowns };
+    this.challengeFrom = world.stage;
+    this.closeModal();
+    this.commit();
+    this.startRun(RECKONING_STAGE[sovereign], "reckoning");
+    this.sfx("boss_intro", { volume: 0.8, rate: 0.85 });
+    this.renderer?.flash(0x1a0d0b, 0.45);
+    return true;
+  }
+
+  /** Set by startReckoning for the run it starts. */
+  private nextReckoning: ReckoningSpec | null = null;
+
+  /** A Reckoning ended: Crowns, best time and the next tier on a win; nothing lost on a loss. Never retried. */
+  private onReckoningEnd(won: boolean): void {
+    if (this.run.resolved) return;
+    const world = this.world;
+    const r = world?.reckoning;
+    if (!world || !r) return;
+    this.run.resolved = true;
+    const p = this.profile;
+    const rec = p.modes.reckoning[r.sovereign];
+    const seconds = world.reckoningSeconds;
+    const before = rec.best[r.tier - 1] ?? 0;
+    let keySpent = false;
+    let unlocked: ReckoningTier | null = null;
+    let newBest = false;
+    if (won) {
+      const first = r.tier > rec.cleared;
+      if (!first) {
+        keySpent = true;
+        p.modes.keys.reckoning = Math.max(0, p.modes.keys.reckoning - 1);
+      }
+      p.player.crowns += r.crowns;
+      if (first) {
+        rec.cleared = r.tier;
+        if (r.tier < 3) unlocked = (r.tier + 1) as ReckoningTier;
+      }
+      newBest = before <= 0 || seconds < before;
+      if (newBest) rec.best[r.tier - 1] = seconds;
+      this.objectiveEvent("bossWins", 1);
+      this.sfx("level_up", { volume: 1, rate: 0.8 });
+      this.renderer?.flash(0xe9c97a, 0.4);
+    } else this.sfx("quest", { volume: 0.6 });
+    const result: ReckoningResult = { sovereign: r.sovereign, tier: r.tier, won, seconds, best: rec.best[r.tier - 1] ?? 0, newBest, crowns: won ? r.crowns : 0, keySpent, unlocked };
+    const name = ENEMIES[r.sovereign]?.name ?? "The Sovereign";
+    const tierName = RECKONING_TIER_DEFS[r.tier].name;
+    const lines: { label: string; value: string; tone?: "gold" | "jade" | "violet" }[] = [
+      { label: "Crowns", value: won ? `+${r.crowns}` : "0", tone: "gold" },
+      { label: "Time", value: `${seconds.toFixed(1)} s` },
+      { label: "Best", value: result.best > 0 ? `${result.best.toFixed(1)} s` : "None" },
+    ];
+    if (unlocked) lines.push({ label: "Unlocked", value: RECKONING_TIER_DEFS[unlocked].name, tone: "violet" });
+    this.enqueueModal({ kind: "mode_result", mode: "reckoning", title: won ? `${name} reckoned` : `${name} stands`, subtitle: tierName, lines, success: won, record: won && newBest && before > 0, reckoning: result });
+    this.afterProgression();
+    this.commit();
   }
 
   crownShadow(instanceId: string): boolean {
