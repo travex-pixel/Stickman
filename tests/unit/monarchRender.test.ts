@@ -310,10 +310,17 @@ describe("the Monarch director: what each event stages", () => {
       const f = field();
       const ids = [10, 11, 12, 13, 14, 15].slice(0, n);
       f.mon.handle([legionEv(ids, ids.slice(0, Math.min(5, n)))]);
-      f.run(LEGION_BLINK * 0.5);
-      // The shadows are away while their images cut.
+      f.step(1 / 30);
+      // The blink: they leave where they stand...
       for (const id of ids) expect(f.director.mod(id).alpha).toBeLessThan(0.5);
       f.run(LEGION_BLINK);
+      // ...and stand by the target, drawn there (their own figures, moved: no second figure made).
+      for (const id of ids) {
+        const md = f.director.mod(id);
+        expect(md.alpha).toBe(1);
+        expect(Math.abs(500 - (f.bodies.get(id)!.x + md.dx)), `shadow ${id} by the target`).toBeLessThan(120);
+      }
+      expect(f.director.kit.rigsLive).toBe(0);
       expect(f.mon.counters.legionImages).toBe(n);
       expect(f.budget.granted).toBe(1);
       f.run(LEGION_LIFE);

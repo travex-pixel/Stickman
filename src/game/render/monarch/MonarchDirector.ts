@@ -109,7 +109,7 @@ interface Flick {
 }
 
 /** Frequent marks live at once (the oldest is reused). */
-export const FLICKS = 10;
+export const FLICKS = 14;
 
 interface Hold {
   id: number;
@@ -708,14 +708,17 @@ export class MonarchDirector {
       const s = L.spots[i]!;
       // Each cut crosses the target from its own side: the cuts make a star of light.
       const a0 = -Math.PI * 0.5 + (i / Math.max(1, n)) * Math.PI + (s.facing === 1 ? -0.9 : 0.3);
-      kit.cut(tx, cy, th * (0.5 + 0.05 * (i % 3)), a0, 1.5, ARMY_INK, s.gold ? CROWN_GOLD : 0xdfe6f5, s.gold ? 5 : 3.5, this.reduced ? 0.5 : 0.34, { squash: 0.9, delay: i * 0.008 });
+      const r = q(th * (0.5 + 0.05 * (i % 3)), 2);
+      this.flick("cutArc", cutArc, r, s.gold ? 5 : 3.5, ARMY_INK, s.gold ? CROWN_GOLD : 0xdfe6f5, tx, cy, 1, 0.9, a0 + 1.4, 1, this.reduced ? 0.5 : 0.34, 0.12);
     }
     // One shape that says "all at once": a crossed pair of long gold cuts and the ground breaking.
-    kit.slash(tx - th * 0.7, cy - th * 0.45, tx + th * 0.7, cy + th * 0.45, ARMY_INK, anyGold ? CROWN_LIGHT : 0xeef2fa, 5, 0.4);
-    kit.slash(tx + th * 0.7, cy - th * 0.45, tx - th * 0.7, cy + th * 0.45, ARMY_INK, anyGold ? CROWN_LIGHT : 0xeef2fa, 5, 0.4, 0.02);
+    const cross = Math.hypot(th * 1.4, th * 0.9);
+    const ang = Math.atan2(th * 0.9, th * 1.4);
+    this.flick("slashLine", slashLine, 5, ARMY_INK, anyGold ? CROWN_LIGHT : 0xeef2fa, 0, tx - th * 0.7, cy - th * 0.45, cross / 100, 1, ang, 1, 0.4);
+    this.flick("slashLine", slashLine, 5, ARMY_INK, anyGold ? CROWN_LIGHT : 0xeef2fa, 0, tx + th * 0.7, cy - th * 0.45, cross / 100, 1, Math.PI - ang, 1, 0.4);
     kit.ring(tx, ty, 12, (110 + 14 * n) * u, 0.7, ARMY_SLATE, CROWN_GOLD, 5);
     kit.ring(tx, cy, 6, 60 * u, 0.35, -1, CROWN_LIGHT, 3, { ground: false, squash: 1 });
-    this.burst(tx, cy, spark(), [CROWN_GOLD, CROWN_LIGHT, 0xdfe6f5], 16 + 4 * n, 160, 460, true, 0);
+    this.burst(tx, cy, spark(), [CROWN_GOLD, CROWN_LIGHT, 0xdfe6f5], 12 + 2 * n, 160, 460, true, 0);
     // The one flash of the moment, a punch of the camera and the blow held.
     if (this.host.sig.flash(CROWN_LIGHT, 0.4, 0.28)) this.counters.flashes += 1;
     kit.punch(0.08);
@@ -1063,7 +1066,7 @@ export class MonarchDirector {
           for (let i = 0; i < armsN; i++) {
             const spin = c.age * (1.4 + i * 0.5) + i * 0.7;
             const step = Math.floor((spin / (Math.PI / 2)) * steps) % steps;
-            this.piece(SLOT.eye + 1 + i, false, true).shared(bank, "arms", arms, q(rx * (0.6 + i * 0.25), 2), q(ry * (0.6 + i * 0.25), 1), 2, step, steps, i === 0 ? CROWN_GOLD : accent).at(x, y, open, open, 0, open * 0.9);
+            this.piece(SLOT.eye + 1 + i, false, false).shared(bank, "arms", arms, q(rx * (0.6 + i * 0.25), 2), q(ry * (0.6 + i * 0.25), 1), 2, step, steps, i === 0 ? CROWN_GOLD : accent).at(x, y, open, open, 0, open * 0.9);
           }
           if (c.step === "end" && c.t >= c.outro - 0.02) this.eyeX = null;
           break;
@@ -1084,7 +1087,7 @@ export class MonarchDirector {
           const l = pr.left();
           const len = q(pr.right() - l, 4);
           const half = q(Math.max(10, c.radius) * pr.dy(), 1);
-          this.piece(SLOT.king, true, true).shared(bank, "lane", lane, len, half, CROWN_GOLD, CROWN_LIGHT).at(l, pr.sy(c.pos.y), 1, 1, 0, k);
+          this.piece(SLOT.king, true, false).shared(bank, "lane", lane, len, half, CROWN_GOLD, CROWN_LIGHT).at(l, pr.sy(c.pos.y), 1, 1, 0, k);
           break;
         }
         case "wardens_vigil": {
@@ -1118,7 +1121,7 @@ export class MonarchDirector {
     if (this.armyRing >= 6 || !this.host.sig.body(id, this.b2)) return;
     const b = this.b2;
     const rx = q(Math.max(16, b.height * 0.3), 2);
-    this.piece(SLOT.army + this.armyRing, true, true).shared(this.bank, "ellipseLine", ellipseLine, rx, q(rx * 0.34, 1), 2, CROWN_GOLD, 0.85).at(b.x, b.y, 1, 1, 0, 0.6 + 0.3 * Math.sin(this.now * 5 + id));
+    this.piece(SLOT.army + this.armyRing, true, false).shared(this.bank, "ellipseLine", ellipseLine, rx, q(rx * 0.34, 1), 2, CROWN_GOLD, 0.85).at(b.x, b.y, 1, 1, 0, 0.6 + 0.3 * Math.sin(this.now * 5 + id));
     this.armyRing += 1;
   };
 
@@ -1151,21 +1154,34 @@ export class MonarchDirector {
       const L = this.legions[i]!;
       const was = L.t;
       L.t += dt;
-      // The images arrive at once, a breath after the blink.
-      if (was < LEGION_BLINK * 0.4 && L.t >= LEGION_BLINK * 0.4) {
+      // They arrive at once, a breath after the blink.
+      const arrive = LEGION_BLINK * 0.4;
+      if (was < arrive && L.t >= arrive) {
         for (const s of L.spots) {
-          if (!s.image) continue;
-          const spec = this.specs.get(s.id);
-          if (!spec || !sig.body(s.id, this.b2)) continue;
+          if (!s.image || !sig.body(s.id, this.b2)) continue;
           this.counters.legionImages += 1;
-          const tint = s.gold ? 0xf2d48c : 0xc9d1e0;
-          this.kit.afterimage(`legion-${s.gold ? "g" : "s"}`, spec, s.x, s.y, this.b2.scale, s.facing, "attack", 2, tint, this.reduced ? 0.55 : 0.8, this.reduced ? 0.7 : 0.5);
           this.kit.ring(s.x, s.y, 4, 26 * sig.proj.unit(), 0.25, -1, s.gold ? CROWN_GOLD : 0xc8d0de, 2);
         }
       }
       if (!L.cut && L.t >= LEGION_BLINK) this.legionCut(L);
-      // The shadows themselves are away while their images cut.
-      if (L.t < LEGION_LIFE * 0.6) for (const s of L.spots) this.addMod(s.id, 0, 0, 0.15, 0);
+      // The shadows themselves stand by the target while they cut: each body is drawn at its place
+      // there (a blink in, a blink back), lit, a crowned one washed gold. Their own figures, moved:
+      // no second figure is made or drawn. One the tier leaves out only blinks where it stands.
+      const back = LEGION_LIFE * 0.62;
+      if (L.t < back) {
+        const k = L.t < arrive ? 0 : L.t > back - 0.08 ? Math.max(0, (back - L.t) / 0.08) : 1;
+        for (const s of L.spots) {
+          if (!sig.body(s.id, this.b2)) continue;
+          const md = this.host.mod(s.id);
+          if (s.image && k > 0) this.addMod(s.id, (s.x - this.b2.x) * k, (s.y - this.b2.y) * k, 1, 0);
+          else if (L.t < arrive || !s.image) this.addMod(s.id, 0, 0, L.t < arrive ? 0.2 : 1, 0);
+          md.white = Math.max(md.white, L.t < arrive + 0.12 ? 0.55 : 0.2);
+          if (s.gold) {
+            md.tint = CROWN_GOLD;
+            md.tintK = Math.max(md.tintK, 0.35);
+          }
+        }
+      }
       if (L.t >= LEGION_LIFE) this.legions.splice(i, 1);
     }
   }
@@ -1200,7 +1216,7 @@ export class MonarchDirector {
         const b = this.b;
         const r = q(Math.max(18, b.height * 0.32), 2);
         const full = on >= of - 1 ? 0.75 + 0.25 * Math.sin(this.now * 10) : 1;
-        this.piece(SLOT.pips, true, true).shared(bank, "pipArc", pipArc, of, on, r, q(3.2 * u, 0.25), 0x56606e, L.main).at(b.x, b.y + 2, 1, 1, 0, full);
+        this.piece(SLOT.pips, true, false).shared(bank, "pipArc", pipArc, of, on, r, q(3.2 * u, 0.25), 0x56606e, L.main).at(b.x, b.y + 2, 1, 1, 0, full);
       }
     } else if (aw.a.path === "infernal") {
       // Burn stacks under the foes that carry them (the most stacked first).
@@ -1215,7 +1231,7 @@ export class MonarchDirector {
         const b = this.b;
         const on = Math.min(of, aw.stacks.get(id) ?? 0);
         const r = q(Math.max(14, b.height * 0.28), 2);
-        this.piece(SLOT.stacks + k, true, true).shared(bank, "pipArc", pipArc, of, on, r, q(2.6 * u, 0.25), 0x5a4030, L.main).at(b.x, b.y + 2, 1, 1, 0, 0.85);
+        this.piece(SLOT.stacks + k, true, false).shared(bank, "pipArc", pipArc, of, on, r, q(2.6 * u, 0.25), 0x5a4030, L.main).at(b.x, b.y + 2, 1, 1, 0, 0.85);
         k += 1;
       }
     } else {
@@ -1226,7 +1242,9 @@ export class MonarchDirector {
   private readonly stackList: number[] = [];
 
   // ---- frequent marks: shared shapes on a ring of pieces, only moved and faded (the kit's cuts are
-  // painted again every frame while any lives; a blow every tenth of a second kept it painting always)
+  // painted again every frame while any lives; a blow every tenth of a second kept it painting always).
+  // What stands or comes often (these marks, the pips, the eye's arms, the army's rings) is drawn in
+  // normal blend: added light between normal shapes costs the frame a break in its batch.
 
   private readonly flicks: Flick[] = [];
   private flickNext = 0;
@@ -1235,7 +1253,7 @@ export class MonarchDirector {
     if (this.flicks.length === 0) for (let i = 0; i < FLICKS; i++) this.flicks.push({ p: null, life: 0, total: 1, alpha: 0, grow: 0, x: 0, y: 0, sx: 1, sy: 1, rot: 0 });
     const f = this.flicks[this.flickNext]!;
     this.flickNext = (this.flickNext + 1) % FLICKS;
-    if (!f.p) f.p = this.pool.take(this.fxA, true);
+    if (!f.p) f.p = this.pool.take(this.fxN, false);
     f.p.shared(this.bank, kind, draw, a, b, c, d);
     f.life = f.total = life;
     f.alpha = alpha;
@@ -1296,7 +1314,7 @@ export class MonarchDirector {
       this.piece(base, true, false).shared(bank, "singularity", singularity, rx, ry, L.ink, L.main, L.hot).at(x, y, k, k, 0, 1);
       const steps = 48;
       const step = Math.floor(((h.age * 3) / (Math.PI / 2)) * steps) % steps;
-      this.piece(base + 1, true, true).shared(bank, "arms", arms, rx, ry, 2.6, step, steps, L.main).at(x, y, k, k, 0, 0.9);
+      this.piece(base + 1, true, false).shared(bank, "arms", arms, rx, ry, 2.6, step, steps, L.main).at(x, y, k, k, 0, 0.9);
       this.piece(base + 2, true, false).shared(bank, "ellipseLine", ellipseLine, q(HORIZON.radius * u, 2), q(HORIZON.radius * pr.dy(), 1), 1, L.main, 0.3).at(x, y, k, k, 0, 1);
       this.piece(base + 3, false, true).shared(bank, "glow", glow, q(rx * 0.9, 1), L.main, 0.3).at(x, y - ry * 1.2, 1, 0.6, 0, k * (0.7 + 0.3 * Math.sin(this.now * 9 + n)));
       // Foes in its reach lean toward it (the simulation draws them in; this is the bend of it).

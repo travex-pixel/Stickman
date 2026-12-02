@@ -1879,6 +1879,134 @@ differences was between -0.37 and +0.37 ms in every set, within this shared mach
 fade is a box test per shadow per frame; the ring and the light are moved, never rebuilt; fewer
 figures are drawn.
 
+## How the Monarch update looks and sounds
+
+The Reckonings, the crowned shadows and the awakened paths are staged in `src/game/render/monarch/`
+(`MonarchDirector`) from the simulation's events (`reckoning_start`, `boss_stagger`, `crown_cast`,
+`legion_strike`, `path_proc`) and from the state the World exposes (`staggerUntil`, `crowns.hallUntil`
+and `coronationUntil`, `awaken.charge`, `.stacks`, `.holes`), read through a read-only view
+(`MonarchView`; a test runs every moment against a deep read-only proxy of the world). The crowned
+form is the rig's (`rigs/crowned.ts`). The renderer's hooks are small: the director is made, fed the
+events and updated after the Sovereigns' director, dresses each figure as it is created, and gives the
+warrior's trail, cut and sparks the path's colour (`ImpactDirector.blade`).
+
+**The language.** What the Monarch Army does for the warrior is drawn in the army's slate and gold
+(`CROWN_GOLD`, an ink under it so it reads on a pale floor) with the shadow's own colour as the accent,
+and never in a threat's crimson. The paths have one colour each, none of them red: Stormblade a
+cyan-white (`0x9ee6ff`), Infernal a gold-orange (`0xffa63d`), Voidfang a violet over black
+(`0x9a6bff`). A test holds every colour of it out of the red band.
+
+**Reckonings.**
+- *The title.* As the Sovereign rises (its `boss_intro`, which follows `reckoning_start`), a card
+  stands under the Sovereign's name (which the HUD writes): "RECKONING" in spaced gold capitals, the
+  tier as a large numeral between two gold rules, three diamonds with the tier's lit. 2.8 s; a fight
+  joined without the entrance still shows it.
+- *The stagger,* the reward a player learns to chase. On `boss_stagger` its guard breaks in its own
+  language (glass: shards of mirror and gilt; storm: six arcs thrown off its body; void: its halo
+  collapses inward and dark shards fly), a gold ring breaks across the ground, one flash, one shake,
+  a short stop and the boss held; "STAGGERED" over it. It reels back from the warrior (an offset and a
+  lean that settle in 0.6 s). For as long as the world says it stands open (`staggerUntil`), a gold
+  ring broken into six pieces lies under it with the time it has left draining round it (24 steps) and
+  a glow under its feet; the boss itself is washed gold and rimmed in a pulsing pale light (it takes
+  x1.75). When it closes the ring folds inward. The sound is its own (below).
+- *The arenas* key off the boss as at a gate (checked: mirror hall, storm sea, void throne in the
+  three Reckonings).
+
+**The crowned forms.** A crowned shadow (`summon.crown` 1 to 3, all five crownables) is the same figure
+3, 5 or 7% taller with crown-gold eyes and glow and a wider aura, wearing:
+- crown 1: a gilt crown (three points on a band, a dark gilt edge so it reads on slate and on a pale
+  floor, a soft gold glow round its points; over the Crownless King's own broken crown, a ring of
+  light);
+- crown 2: five points; gilt plates and a crescent of gold on each shoulder, a sigil on the chest in
+  the shadow's colour, a gold belt;
+- crown 3: seven points, five lights hanging over the crown, a mantle's gold collar.
+Every piece is a shared part hung on the bones, in the figure's own blend (added light inside a figure
+would break its batch), with no work per frame. Each part is one more object to draw for every
+crowned figure on the field, so there are as few as can be: one at crown 1, two from crown 2 (a test
+counts them). They fade with the rest of the figure where the battlefield clarity rules fade a shadow
+over the warrior, and stand at most 7% taller (a test holds it under 10%).
+
+**The crowned abilities** (each also named once by the existing `summon_ability` label):
+- *Hall of Blades* (the Knight): mirrors (five; four, three on the lower tiers) float round the warrior
+  at his chest, turning slowly, clear glass in a thin gilt frame (small and floating, so they are never
+  taken for the Knight's own standing guard); those behind him are drawn under the figures. Each mirror
+  blow lights its mirror and throws a pale line of light from it to the foe with a crescent across the foe;
+  at most one pale image of the warrior leaps out of a mirror each 0.3 s (0.45, 0.7), never one per
+  blow (each image is a whole figure to draw). At the end the mirrors break into gilt shards.
+- *Eye of the Storm* (the Titan): a slate storm eye with a gold rim and the Titan's blue at its heart
+  opens high over the field, gold and blue arms turning in it (two, one, one); each volley is a
+  gold-cored blue bolt from the eye to each of its targets, a gold ring at their feet.
+- *Black Coronation* (the Queen): a ring closes over the field from her during the warning; on the
+  strike every held foe (never a boss) kneels for its 2 s under a small gilt crown sigil (eight, six,
+  four drawn), a gold and violet wave goes out from her, "ARMY +25%" (35, 45) over her, one flash; for
+  the 6 s of the boost each of the army (up to six) stands in a gold ring.
+- *The King Returns:* the second Decree's lane lies across the field in gold for 0.7 s, a blade of
+  light sweeps it and each foe in it is cut in gold.
+- *Warden's Vigil:* a dome of gold light snaps round the warrior as the felling blow lands, a tether
+  of gold from the Warden; it cracks and shatters into gold shards at 0.3 s while he stands lit;
+  rings, one flash, a stop, a camera punch, "WARDEN'S VIGIL" the first time.
+
+**The Legion Strike,** the biggest single moment. As the Fury's final cut lands every deployed shadow
+blinks to the target: a streak of light from where it stood (gold for a crowned one), its own body gone
+from there for the moment, and an image of it in its own figure at a place round the target
+(alternating sides, the crowned nearest, gold for a crowned one, pale slate for the rest). 0.1 s later
+they cut together: a star of cuts across the target, one per shadow, two long crossed gold cuts, the
+ground breaking in a gold ring, sparks; one budgeted flash (0.4), a camera punch, one shake, a stop.
+The first three times in a session its name stands across the screen, "LEGION STRIKE" in gold over a
+slate ribbon that reads through whatever the fight shows. It plays in real time (the Fury's last beat
+slows the fight; the blink must not). With one shadow it is one image and one cut inside the same
+crossed cuts and ring; with six, six. The lower tiers draw three images at performance (the crowned
+always); reduced effects draws them all, with no flash, punch, shake, stop or streaks, the cuts slower.
+
+**Path Awakening.**
+- *Colour:* from rank 1 every blow the warrior lands takes the path's colour: his trail and his arc's
+  crescent, his eyes and blade's glow, the sparks, rings and discs of his hits (crits keep their gold
+  sparks and take the path's ring). Each blow also carries the path's mark, at most one each 0.06 s
+  (0.1, 0.18): a small fork of lightning (one of four shapes), a lift of embers, a violet-black
+  crescent. Ranks 2 to 5 add
+  intensity (a ring on his heavy blows from rank 2, more embers, a second fork from rank 4), not new
+  things.
+- *Thunderhead:* the charge is a row of pips in an arc before his feet (5, 4 or 3 by rank), lit as it
+  builds and pulsing one short of full; the sky bolt falls from the top of the frame on the first
+  target (a wide forked bolt that strikes twice), a scorch ring, sparks, then leaps bolt by bolt to the
+  others 0.06 s apart (the simulation's own `chain` arcs draw under it).
+- *Sunfire:* each foe carrying burns shows its stacks as pips at its feet (up to the eruption's 6, 5
+  or 4; the ten, eight or five most stacked); the eruption is a gold-orange ground ring of its
+  radius, a column of flame, sparks thrown out, and a flicker on each foe it sets alight.
+- *Event Horizon:* each open singularity (from the world's own list, the boss's included) is an ink
+  core with a violet rim, violet arms turning in, the faint ring of its pull and a glow over it; it
+  opens and closes in 0.2 s, and the foes in its reach (never a boss) lean toward it. Its proc draws an
+  inward ring and debris spiralling in.
+- *Paired* procs add a small gold ring inside the path's own, and a gold chime.
+
+**Sounds** (`audio/synth.ts`, cues in `audio/cues.ts`; all in D natural minor, struck, never a slide
+above 150 Hz; `MONARCH_SFX`): the Reckoning's toll (a great bell twice over a low D minor, a step lower
+each tier); the stagger in three languages over one shape (a crack and a sub, then the "open" call, two
+struck chords D5+A5 and G5+D6 a beat apart; glass shards, a storm's crackle and roll, or a dark rush);
+the Hall's ring of glass bells and each mirror blow's bright slice (fixed pitch); the Eye's gathering
+roar and each volley's dry crack (fixed); the Coronation's deep bell and choir; the Decree's blade sweep
+and gilt strike; the Vigil's breaking shield and the chord that stays; the Legion Strike's tight volley
+of cuts, a sub that drops through the floor, a boom and the army's chord over two octaves (the loudest
+and longest of them, fuller with more shadows); Thunderhead's whip crack and roll, Sunfire's whoomph,
+Event Horizon's rush of air over a held low D, and the pairing's gold chime. The frequent ones (a
+mirror blow, a volley, the procs) are in `FREQUENT_SFX` and their own budgets (`monarch` 3 and `path`
+2 in 600 ms; 2 and 1 in 700 ms under reduced effects); the stagger, the Vigil and the Legion Strike are
+always heard. Renders: `scratchpad/monarch/fx/sounds/*.wav`.
+
+**Quality and reduced effects.** `MONARCH_TIERS` sets the counts per tier (Legion images 6/6/3,
+mirrors 5/4/3, crown sigils 8/6/4, stacked foes 10/8/5, eye arms 2/1/1, how often a mirror's image and
+a blow's mark may come); particles follow the signature profile, and the frame governor steps all of
+it down with the signature skills (it draws through their kit). Every full-screen light goes through
+the flash budget (the stagger 0.3, the Coronation 0.2, the Vigil 0.32, the Legion Strike 0.4; frequent
+moments never flash); reduced effects keeps every shape and drops the flashes, shakes, stops, camera
+punches, the reel and the leaning bodies.
+
+**Cost.** Shapes are built once per size and colour and moved (`sovereigns/shapes.ts`'s bank and
+pieces); a test builds a Hall, a stagger and a singularity twice and counts no geometry the second time.
+MEASURED
+
+**Evidence** (`scratchpad/monarch/fx/`): SHEETS
+
 ## Testing
 
 - `npm run test`: unit tests for every rule, plus a balance harness that simulates whole runs with
