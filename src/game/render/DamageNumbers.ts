@@ -823,14 +823,14 @@ export class DamageNumbers {
   }
 
   /**
-   * No figure over another: kept inside the view, several figures pressed toward one edge would
+   * No figure or word over another: kept inside the view, several pressed toward one edge would
    * pile up. The older keep their place; a newer one that overlaps a figure (or a prismatic one)
    * moves just below it, or above when the view's foot stops it, and is kept in view again.
    */
   private separate(): void {
     const list = this.sepList;
     list.length = 0;
-    for (const n of this.pool) if (n.active && n.style !== "label" && n.style !== "word") list.push(n);
+    for (const n of this.pool) if (n.active) list.push(n);
     if (list.length + this.obstacleCount < 2) return;
     list.sort((a, b) => b.age - a.age);
     const gap = 2 / this.zoom;
