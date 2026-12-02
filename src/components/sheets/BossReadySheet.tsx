@@ -56,7 +56,8 @@ export function BossReadySheet({ modal, open }: { modal: Extract<Modal, { kind: 
   const alive = useHud((s) => s?.player.alive ?? true);
   const bossId = bossForStage(modal.stage);
   const boss = ENEMIES[bossId];
-  const tips = readinessTips(profile, modal.stage);
+  // The tips counted as this sheet opened (progression/tips.ts), live: one fixed below leaves.
+  const tips = readinessTips(profile, modal.stage, undefined, true).filter((t) => modal.tips?.includes(t.id) ?? true);
   const forecast = fc?.stage === modal.stage ? fc.forecast : null;
   const running = !!fc?.running;
   const gold = stageClearGold(modal.stage, computeModifiers(profile).goldFind);

@@ -29,6 +29,7 @@ import { useStore } from "@/lib/store";
 import { useSheetRise } from "@/hooks/useSheetLift";
 import { useShortScreen } from "@/hooks/useShortScreen";
 import { MODES } from "@/game/data/modes";
+import { tipOpen } from "@/game/progression/tips";
 
 const EMPTY_ORBS: WorldSnapshot["orbs"] = [];
 const EMPTY_SUMMONS: WorldSnapshot["summons"] = [];
@@ -111,19 +112,22 @@ function BossBar() {
  * boss's name is written across the field, and the hint would sit on it).
  */
 function useBossCounter(): string | null {
+  const c = useController();
   const defId = useHud((s) => (s?.boss && s.phase !== "boss_intro" ? s.boss.defId : null));
   const counter = defId ? ENEMIES[defId]?.counter : undefined;
   const [shownFor, setShownFor] = useState<string | null>(null);
   const [lastId, setLastId] = useState<string | null>(null);
   if (defId !== lastId) {
     setLastId(defId);
-    setShownFor(defId);
+    // A repeatable tip: a boss's counter stops after a few showings (progression/tips.ts).
+    setShownFor(defId && counter && tipOpen(c.profile, `counter:${defId}`) ? defId : null);
   }
   useEffect(() => {
     if (!shownFor) return;
+    c.takeTip(`counter:${shownFor}`);
     const t = setTimeout(() => setShownFor(null), 4000);
     return () => clearTimeout(t);
-  }, [shownFor]);
+  }, [shownFor, c]);
   return defId && shownFor && counter ? counter : null;
 }
 

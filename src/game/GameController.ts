@@ -60,6 +60,7 @@ import type { BattleRenderer } from "./render/BattleRenderer";
 import { summonDef } from "./data/summons";
 import { REDUCED_FADE, REVEAL_LENGTH, oathRate, selectReveal, type AriseCue, type RevealStaging } from "./render/cinematics/reveal";
 import { WEAPON_PATHS } from "./progression/weaponPaths";
+import { takeTip } from "./progression/tips";
 import { awakenPath as awakenPathRule, canStartReckoning, crownShadow as crownShadowRule } from "./progression/monarch";
 import type { ReckoningTier } from "./data/monarch";
 import type { SovereignId } from "./data/sovereigns";
@@ -71,7 +72,7 @@ import { huntOpen, sovereignHuntShards } from "./progression/hunts";
 import { TWISTS, depthForStage, romanDepth, twistForDepth, type TwistId } from "./data/depths";
 import { TYRANT_TIERS, fmtBars, recordTyrant, syncTyrantWeek, tierReward, tyrantForWeek, tyrantStage, tyrantUnlocked } from "./progression/tyrant";
 import { clampFarmStage, frontierStage, normalizeCampaign, resolveBossDefeat, resolveBossVictory, resolveCycle, resolveFarmingDefeat, surgeLeap } from "./progression/campaign";
-import { bossFightStepper, readinessTips, summarizeForecast, FORECAST_SEEDS, type BossForecast, type FightResult, type ReadinessTip } from "./progression/readiness";
+import { bossFightStepper, openReadinessTips, summarizeForecast, FORECAST_SEEDS, type BossForecast, type FightResult, type ReadinessTip } from "./progression/readiness";
 import { ascend as doAscend, buyNode as doBuyNode, romanAscension, type TreeNodeId } from "./progression/ascension";
 import { claimObjective as doClaimObjective, objectiveDef, recordObjective, refreshObjectives, type ObjectiveCounter } from "./progression/objectives";
 import { fmt } from "@/lib/format";
@@ -102,7 +103,8 @@ function newTally(mode: ModeId): RunTally {
 export type Modal =
   | { kind: "summon_reveal"; outcome: ClaimOutcome; summonId: string; first: boolean; cinematicDone: boolean }
   | { kind: "perk_choice"; perks: PerkDef[] }
-  | { kind: "boss_ready"; stage: number }
+  /** `tips`: the readiness tips this showing may use (counted as shown when it opened). */
+  | { kind: "boss_ready"; stage: number; tips?: string[] }
   | { kind: "boss_victory"; stage: number; defId: string; gold: number; xp: number; cores: number; items: EquipmentItem[]; nextStage: number; unlocks: string[]; seconds: number; firstWin: boolean; orbId?: number; hunt?: boolean }
   | { kind: "hunt_pick" }
   | { kind: "tyrant" }
@@ -244,7 +246,6 @@ export class GameController {
   private wasWindingUp = false;
   /** The fight's sound rules (combo whooshes, hits, the Fury's figure); pure, see audio/cues.ts. */
   private readonly cues = new SoundCues();
-  private essenceHintShown = false;
   private modalQueue: Modal[] = [];
   private rankBadgeShown = false;
   private explainedBind = false;
@@ -262,8 +263,8 @@ export class GameController {
   };
   private booted = false;
   private cinematicTimer: ReturnType<typeof setTimeout> | null = null;
-  private seenAffixes = new Set<string>();
-  private seenPerfect = false;
+  /** Repeatable tips already said this session (each also counts toward its limit in the save). */
+  private tipsThisSession = new Set<string>();
   /** A short beat after a fall before the world changes (the body hits the ground first). */
   private pending: { left: number; fn: () => void } | null = null;
   /** The stage being farmed when a boss challenge began: where a loss returns to. */
@@ -715,7 +716,7 @@ export class GameController {
             // (A Legion soldier's end is not a shadow lost, nor that of an image or courtier a
             // Sovereign shadow raised for a few seconds.)
             this.run.summonsLost += 1;
-            if (this.run.summonsLost === 1) this.toast("A shadow has fallen. It will return.", "warn", true);
+            if (this.run.summonsLost === 1) this.tip("shadow_fallen", "A shadow has fallen. It will return.", "warn", true);
           }
           break;
         case "gold":
@@ -746,11 +747,8 @@ export class GameController {
           break;
         case "essence_available":
           // The BIND pill itself is the call to act: the line explains it once, and for a boss's essence.
-          if (e.isBoss) this.toast("The Warden's essence lingers. Claim it.", "essence", 2);
-          else if (!this.essenceHintShown) {
-            this.essenceHintShown = true;
-            this.toast("Essence lingers. Claim it before it fades.", "essence");
-          }
+          if (e.isBoss) this.tip("boss_essence", "The Warden's essence lingers. Claim it.", "essence", 2);
+          else this.tip("essence_lingers", "Essence lingers. Claim it before it fades.", "essence");
           break;
         case "command":
           break;
@@ -790,10 +788,7 @@ export class GameController {
           const d = ELITES[e.affix as keyof typeof ELITES];
           if (!d) break;
           const name = `${d.name} ${enemyDef(e.defId).name}`;
-          if (!this.seenAffixes.has(e.affix)) {
-            this.seenAffixes.add(e.affix);
-            this.toast(`Elite: ${name}. ${d.blurb}`, "warn", 2);
-          }
+          this.tip(`elite:${e.affix}`, `Elite: ${name}. ${d.blurb}`, "warn", 2);
           break;
         }
         case "shard_gain": {
@@ -807,10 +802,7 @@ export class GameController {
         }
         case "perfect_dodge":
           this.run.perfect += 1;
-          if (!this.seenPerfect) {
-            this.seenPerfect = true;
-            this.toast("Perfect dodge: your next strike is a guaranteed critical.", "level", 2);
-          }
+          this.tip("perfect_dodge", "Perfect dodge: your next strike is a guaranteed critical.", "level", 2);
           break;
         case "ultimate_ready":
           // With AUTO on he casts it himself: the line is for a player holding the button.
@@ -1082,7 +1074,7 @@ export class GameController {
       this.sfx("boss_intro", { volume: 0.6, rate: 0.9 });
       this.renderer?.flash(t.tint, 0.4);
       this.toast(`Rift Depth ${romanDepth(depth)} · ${t.name}`, "level");
-      this.toast(`${t.blurb} ${t.counter}`, "info");
+      this.tip(`depth:${t.id}`, `${t.blurb} ${t.counter}`, "info");
     } else if (regionForStage(stage).id !== regionForStage(from).id) {
       this.sfx("boss_intro", { volume: 0.5, rate: 1.2 });
       this.toast(depth > 1 ? `${regionForStage(stage).name} · Depth ${romanDepth(depth)}` : `${regionForStage(stage).name}`, "level");
@@ -1206,7 +1198,7 @@ export class GameController {
       return;
     }
     this.sfx("ui_tap", { volume: 0.6, rate: 0.8 });
-    this.enqueueModal({ kind: "boss_ready", stage: gate });
+    this.enqueueModal({ kind: "boss_ready", stage: gate, tips: this.takeReadinessTips(gate, 3).map((t) => t.id) });
     this.requestForecast(false);
   }
 
@@ -1283,7 +1275,7 @@ export class GameController {
       left: 1.8,
       fn: () => {
         this.startRun(farmStage, "campaign");
-        this.enqueueModal({ kind: "boss_defeat", ...summary, farmStage, tips: readinessTips(this.profile, stage) });
+        this.enqueueModal({ kind: "boss_defeat", ...summary, farmStage, tips: this.takeReadinessTips(stage, 2) });
         this.requestForecast(true);
       },
     };
@@ -1560,14 +1552,10 @@ export class GameController {
     }
     if (world.setFocus(id)) {
       this.sfx("ui_tap", { volume: 0.5, rate: 1.3 });
-      if (!this.seenFocus) {
-        this.seenFocus = true;
-        this.toast("Focus: your warrior and army strike this foe first. Tap it again to release.", "info");
-      }
+      this.tip("focus", "Focus: your warrior and army strike this foe first. Tap it again to release.", "info");
     }
   }
 
-  private seenFocus = false;
 
   /** Whether a body fights for the warrior (a Sovereign's shadow casting its mechanic sounds softer). */
   private readonly allyOf = (id: number): boolean => this.world?.entities.get(id)?.faction === "ally";
@@ -2562,6 +2550,33 @@ export class GameController {
    * One line of news over the battlefield. `weight`: true for chatter (shown only when nothing
    * else wants the spot), 2 for something the player must see now; ordinary news otherwise.
    */
+  /**
+   * A repeatable tip (progression/tips.ts): said at most once a session, and only while it has
+   * shown fewer than TIP_SEEN_LIMIT times. Returns whether it was said.
+   */
+  private tip(id: string, text: string, tone: Toast["tone"] = "info", weight: boolean | PillPriority = 1): boolean {
+    if (this.tipsThisSession.has(id)) return false;
+    this.tipsThisSession.add(id);
+    if (!this.takeTip(id)) return false;
+    this.toast(text, tone, weight);
+    return true;
+  }
+
+  /** Counts one showing of tip `id` (the HUD's boss counter line, a card's tips); false once it is spent. */
+  takeTip(id: string, limit?: number): boolean {
+    if (!takeTip(this.profile, id, limit)) return false;
+    this.commitSoon();
+    return true;
+  }
+
+  /** The readiness tips a card shows now (at most `max`), each counted as shown. */
+  takeReadinessTips(stage: number, max: number): ReadinessTip[] {
+    const tips = openReadinessTips(this.profile, stage, max);
+    for (const t of tips) takeTip(this.profile, t.id);
+    if (tips.length) this.commitSoon();
+    return tips;
+  }
+
   toast(text: string, tone: Toast["tone"] = "info", weight: boolean | PillPriority = 1): void {
     const now = performance.now();
     let priority: PillPriority = weight === true ? 0 : weight === false ? 1 : weight;
