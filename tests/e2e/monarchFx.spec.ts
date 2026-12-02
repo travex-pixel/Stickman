@@ -66,18 +66,18 @@ for (const reduced of [false, true]) {
     expect(crowned.filter((n) => n > 0).sort()).toEqual([1, 2, 3]);
     expect(await game<number>(page, "c => c.renderer.monarch.bladeSparks")).toBe(0x9ee6ff);
 
-    let last: Counters | null = null;
     await expect
       .poll(
         async () => {
-          last = await game<Counters>(page, STEP);
+          const last = await game<Counters>(page, STEP);
           return last.staggers > 0 && last.crowns > 0 && last.legions > 0 && last.procs > 0;
         },
         { timeout: 240_000, intervals: [100] },
       )
       .toBe(true);
-    console.log(JSON.stringify(last));
-    const c = last as unknown as Counters;
+    // A few more frames: the Legion's images arrive a breath after its blink.
+    const c = await game<Counters>(page, "c => { for (let i = 0; i < 30; i++) { c.simulate(1 / 60); c.render(1, 1 / 60); } const m = c.renderer.monarch.counters; return { ...m, mode: c.world.mode }; }");
+    console.log(JSON.stringify(c));
     expect(c.legionImages).toBeGreaterThan(0);
     expect(c.blows).toBeGreaterThan(0);
     if (reduced) expect(c.flashes).toBe(0);

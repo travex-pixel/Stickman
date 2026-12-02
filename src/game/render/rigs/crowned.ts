@@ -131,7 +131,7 @@ export class CrownedForm {
     const plates = a.part((g) => {
       for (const side of [-1, 1]) {
         if (c >= 2) g.ellipse(side * sx, sy, pr * 0.9, pr * 0.5).fill({ color: GOLD_DEEP, alpha: 0.95 });
-        g.arc(side * sx, sy + pr * 0.15, pr * 0.9, Math.PI * 1.1, Math.PI * 1.9).stroke({ width: 1.5 * u, color: GOLD, alpha: 1 });
+        g.arc(side * sx, sy + pr * 0.2, pr * 0.72, Math.PI * 1.15, Math.PI * 1.85).stroke({ width: 1.5 * u, color: GOLD, alpha: 1 });
       }
       if (c >= 2) {
         const cy2 = -torsoH * 0.62;
@@ -140,7 +140,7 @@ export class CrownedForm {
         g.circle(0, cy2, d * 0.4).fill({ color: a.accent, alpha: 1 });
       }
       if (c >= 3) {
-        g.moveTo(-sx * 0.85, sy + pr * 0.2).lineTo(0, sy + pr * 1.4).lineTo(sx * 0.85, sy + pr * 0.2).stroke({ width: 1.6 * u, color: GOLD, alpha: 0.95 });
+        g.moveTo(-sx * 0.7, sy + pr * 0.25).lineTo(0, sy + pr * 0.95).lineTo(sx * 0.7, sy + pr * 0.25).stroke({ width: 1.5 * u, color: GOLD, alpha: 0.95 });
       }
     });
     a.torso.addChild(plates);
