@@ -368,7 +368,8 @@ export class MonarchDirector {
     this.shakeOnce(0.45);
     kit.stop(0.08, "mon-stagger", 0.5);
     sig.hold(e.id, 0.18);
-    this.host.label("STAGGERED", b.x, b.y - b.height - 22 * u, CROWN_GOLD);
+    // At its chest, not over its head: a tall Sovereign's head is often under the HUD's top.
+    this.host.label("STAGGERED", b.x, b.y - b.height * 0.55, CROWN_GOLD);
   }
 
   // ---- the crowned abilities
@@ -426,6 +427,11 @@ export class MonarchDirector {
       case "wardens_vigil":
         this.vigil(c);
         break;
+    }
+    // A standing rule acts once: its moment plays out as its outro.
+    if (standing) {
+      c.step = "end";
+      c.t = 0;
     }
   }
 
