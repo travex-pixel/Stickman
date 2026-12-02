@@ -1792,6 +1792,93 @@ menus decide nothing: every label and enabled state is read from `progression/mo
   62 to 76 s at tier I. It now shows a range from `targetSeconds` to 1.3 times it (60–80, 75–100,
   90–120 s), which covers the measured AUTO wins.
 
+## Battlefield clarity
+
+A late save fields six shadows, two of them Sovereigns 112 to 138 units tall, around a warrior about
+82 tall, and its blows run to billions. Before this work the warrior was lost in his own army (drawn
+by depth, a shadow standing a step in front of him covered him) and the figures printed "4250.7M",
+ran off the edge and piled up over the fight. The rules are in `render/clarity.ts` (pure, tested in
+`clarityRender.test.ts`); visual only, the simulation reads none of it.
+
+**The warrior always reads.** Each frame his drawn box (his height, a quarter of it either side of his
+feet) is tested against every shadow's (its height, a quarter either side). A shadow that covers any
+of him is drawn behind him, so he is always above his own army. It also fades by how much it covers
+him, fully at 30% of his box (to 38% opacity), and its blade trail with it (to 30%); it fills back in
+over about 0.15 s once clear. A shadow in a signature skill's show (its cast, the bodies a held focus
+names, a Sovereign shadow's ultimate, which holds the focus through the same door) is never faded or
+moved: those moments stay whole, and the focus's own dimming of the rest of the army is unchanged.
+Foes are not touched (their depth and telegraphs read as before). He also carries a thin ivory ring
+at his feet and a soft light at his back, faint on an open field and firmer while his army crowds him
+(ring 0.5 to 0.9, light 0.08 to 0.3 opacity). Both are one shape built once and moved, so they cost
+nothing to keep at every quality tier and with reduced effects (nothing in them flashes or moves on
+its own); they go with him when a cast takes him off the field, and stand down for a boss's entrance
+and when he is down.
+
+**Damage figures.**
+- *Four significant characters.* Whole numbers up to 9999, then three digits and the interface's own
+  suffixes (K, M, B, T, Qa ... Dc, then scientific): 4.25B, 26.3K, 650M. Rounded before the suffix is
+  chosen, so 999,950 reads 1.00M. The running total of the Ascendant Fury and the prismatic figures use
+  the same form.
+- *Merged.* A small blow (the army's, a foe's on a soldier, one taken by the warrior) on a body whose
+  plain figure was last added to under 0.42 s ago (and is under 1.1 s old) adds to that figure, which
+  re-pops slightly and lives on: one running total per body. Crits, a signature skill's figures (which
+  fold their own repeats with a ×n), the warrior's Apex figures (a swing's echoes fold with ×2, ×3) and
+  prismatic figures keep their own. Heals fold per body the same way.
+- *Sized by importance.* A figure's size follows the log of its value against a moving reference of
+  recent figures of its kind (dealt, taken, heals; 2.5 s): ten times the recent run is about a fifth
+  larger, a tenth a fifth smaller, within 0.8 to 1.28 of the style's size. A merged total grows as it
+  adds up.
+- *Never off screen.* Every figure, word and prismatic figure is kept inside the camera's view, 8 px
+  from the sides, 46 px from the top (the status bar), and 10 px above the band of ability medallions
+  (and any sheet) at the foot, after everything else has moved it (its drift, the stack, keeping off
+  the warrior), every frame, against that frame's view.
+- *Never on each other.* Kept inside the view, figures pressed toward one edge would pile up: the
+  older keep their place and a newer one that overlaps a figure, a word or a prismatic figure moves
+  just below it (above, when the foot stops it).
+- *Capped.* At most 8 figures (prismatic ones included) and 4 words at once. A new one past the cap
+  takes the place of the live one of lowest standing (importance, then age), or is not shown if it
+  stands lowest itself; a prismatic figure always gets a place.
+- *Fitted to the phone.* Sizes are designed for a 412 px wide view; a narrower one shows them at its
+  width's share (down to 0.8 at 320 px) and 6 figures at once.
+- *The Settings choice* (`settings.damageNumbers`, read when the renderer attaches and on change):
+  "all" shows everything, merged. "big" keeps crits, abilities and heavy blows, signature figures,
+  prismatic blows, the boss's blows, blows that take 6% of the warrior's health, heals of 10% of a
+  body's health, the Fury's total and every word. "off" shows no figures at all, heals included (the
+  health bar shows them); the words that say what happened (Perfect, Guard broken, BREAK ×n, Refused,
+  an ability's or ultimate's name) stay, since they carry what a number cannot, and Blocked, which
+  repeats on every guarded blow, goes.
+
+**Measured** (production builds, software WebGL, the owner's save with both Sovereign shadows bound
+and the best six deployed; evidence and tools in `scratchpad/monarch/clarity/`). Each fight is replayed
+frame for frame in both builds (loop stopped, a fixed step, a fixed wall clock): farming from stage 84
+for 60 s, and the gate at 87 (the Crownless King) for 60 s, at 412x915 and 320x568. The warrior's
+visible share is measured exactly: a grid over his drawn box, each point inside one of his drawn parts
+tested against the drawn parts of every shadow drawn above him, by their opacity.
+
+| | farm 412 | farm 320 | gate 412 | gate 320 |
+|---|---|---|---|---|
+| warrior visible, mean (before → after) | 68 → 96% | 59 → 95% | 78 → 96% | 73 → 95% |
+| warrior visible, worst tenth of frames | 39 → 85% | 23 → 84% | 59 → 87% | 49 → 85% |
+| frames with less than half of him visible | 29.4 → 0.2% | 46.8 → 0.2% | 2.5 → 1.1% | 11.7 → 1.9% |
+| new figures a second | 5.8 → 4.3 | 5.8 → 4.2 | 9.4 → 6.9 | 9.4 → 6.4 |
+| most figures on screen at once | 17 → 8 | 17 → 6 | 24 → 8 | 24 → 6 |
+| figure-frames past the screen's edge | 3130 → 0 | 5815 → 0 | 1763 → 0 | 7690 → 0 |
+
+The few frames that still show less than half of him were not attributed one by one; the rule leaves
+a shadow in a signature skill's show or a Sovereign shadow's ultimate whole on purpose, and tests
+boxes, so a blade swung across him from a shadow standing clear is not faded. "big" shows 2.9 new figures a second farming and 5.5 at the gate (this
+warrior crits 85% of the time); "off" shows none. At the performance tier the same rules hold (97%
+visible farming).
+
+**Cost.** Interleaved replays as for the Sovereigns (one browser per build on the same fight, a frame
+each in turn, 300 frames to settle and 900 timed with 5 us timers), farming and the gate, at full and
+performance, twice: the renderer's time per frame at the 50th percentile was 4.68 → 4.28, 5.25 → 5.06,
+4.21 → 4.11, 4.02 → 4.11 ms in the first round and 4.12 → 4.01, 4.74 → 4.85, 4.04 → 4.53, 4.69 → 4.22
+in the second (head over base 0.90 to 1.12, 0.99 on average); the median of the frame-by-frame
+differences was between -0.37 and +0.37 ms in every set, within this shared machine's noise. The
+fade is a box test per shadow per frame; the ring and the light are moved, never rebuilt; fewer
+figures are drawn.
+
 ## Testing
 
 - `npm run test`: unit tests for every rule, plus a balance harness that simulates whole runs with
