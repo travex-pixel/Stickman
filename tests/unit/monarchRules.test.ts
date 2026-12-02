@@ -273,6 +273,14 @@ describe("awakened paths", () => {
     }
   });
 
+  it("Sunfire's stacks on the fallen are swept out (a farming world lives for hours)", () => {
+    const w = new World({ stage: 30, loadout: buildLoadout(crowned("husk_blade", 0, awake("infernal", 1))), seed: 5, mode: "campaign" });
+    step(w, 1000, [], () => (w.player.hp = w.player.stats.maxHp));
+    // (Without the sweep about 60% of the slain kept an entry: over 300 here.)
+    expect(w.kills).toBeGreaterThan(500);
+    expect(w.awaken!.stacks.size).toBeLessThanOrEqual(256);
+  });
+
   it("Event Horizon: an execution opens a singularity; a boss is never executed but collapses one below half", () => {
     const w = new World({ stage: 30, loadout: buildLoadout(crowned("husk_blade", 0, awake("voidfang", 1))), seed: 5, mode: "campaign" });
     const log: GameEvent[] = [];

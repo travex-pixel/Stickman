@@ -142,6 +142,9 @@ export class AwakeningRuntime {
     const need = SUNFIRE.stacks[this.a.rank] ?? 6;
     const n = full ? need : (this.stacks.get(target.id) ?? 0) + 1;
     if (n < need) {
+      // Foes that fell short of an eruption leave their count behind: a farming world lives for
+      // hours, so the fallen are swept out now and then.
+      if (this.stacks.size >= 256) for (const id of [...this.stacks.keys()]) if (this.world.entities.get(id)?.dead !== false) this.stacks.delete(id);
       this.stacks.set(target.id, n);
       return;
     }
