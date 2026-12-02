@@ -1220,12 +1220,11 @@ every non-Sovereign gate 3 to 150, offline at 61 to 105, three warriors): all 32
   singularities, with `pos` and `until`), `World.awaken.charge` and `.stacks`, `loadout.awakening`
   (colour every blow at rank 1+), `summon.crown` on a fielded shadow (the crowned form).
 - `Modal mode_result.reckoning: ReckoningResult` (sovereign, tier, won, seconds, best, newBest,
-  crowns, keySpent, unlocked). Its "Again" button still calls `startMode("reckoning")`, which refuses:
-  the menus should call `startReckoning` there.
+  crowns, keySpent, unlocked). Its buttons call `startReckoning` (see "Monarch menus").
 - `crownStepText`, `crownRuleText`, `awakeningStepText`, `awakeningRuleText`, `legionStrikeText`,
   `legionStrikeReady`, `monarchDamageMult`, `CROWN_POWER_SHARE`, `AWAKEN_POWER_SHARE`.
-- In a Reckoning the HUD shows the mode pill ("Reckoning", Leave) and the boss bar; the quest pill is
-  not hidden as it is in a boss fight (BattleOverlays' `fighting` names boss and hunt only).
+- In a Reckoning the HUD is a boss fight's: the boss bar, Retreat in the quest pill's place, the tier in
+  the top bar (see "Monarch menus").
 
 ## Studio review, round 3 (the always-on loop)
 
@@ -1715,6 +1714,77 @@ What a veteran on AUTO (level 570, six shadows, every seal learned) should not h
   (`dot:weapon_path`), and the Next line; never a pop-up. The sheet says first that the choice is
   permanent, shows each path's effect, and takes one only on a hold of a button that names it (a tap
   reads a path).
+
+## Monarch menus
+
+The menus for Reckonings, crowning and Path Awakening, and two spending fixes from the gold audit. The
+menus decide nothing: every label and enabled state is read from `progression/monarch.ts` through
+`components/monarch/rules.ts`, and `tests/unit/monarchMenus.test.ts` holds each against its rule.
+
+- **Reckonings (Rift).** A row among the boss modes once the Sovereigns' ground is reached (best ever
+  61) or one is bound: Crowns and how many first clears are open, the keys at the right, a lozenge
+  while a tier can be fought. It opens the list (`reckoning_pick`): each Sovereign, bound or where to
+  find it ("Beat stage 66 and bind the Mirror Knight"), and three tier cells with cleared, the Crowns
+  each pays now (first or repeat), its best or why it is shut ("Clear I first", "No keys · 71.4 s",
+  "Bind it first"). A cell opens the tier's card (`reckoning_ready`), in the boss card's look: the
+  Sovereign, about how long the fight runs and what it pays, the stagger ("Answer a mechanic and it
+  staggers: x1.75 damage for 3 s."), its three mechanics and answers, whether a win spends a key, and
+  FIGHT pinned at the foot (disabled with the rule's reason, or while a fight or a fall is under way).
+  Nothing else starts a Reckoning; none is retried.
+- **The result card** keeps the mode card's look with a line for the key ("A first clear: no key
+  spent", "A key was spent: 2 left today", or nothing spent on a loss) and its own buttons: Campaign,
+  the list (from 360 px), and "Next: Reckoning II" after a first clear, else "Again" (free until the
+  tier is cleared, then with the keys left). `startReckoning` accepts a finished Reckoning's own card
+  as well as farming, and keeps the farm stage to return to.
+- **In the fight** the HUD is a boss fight's: the boss bar, "Reckoning I" in the top bar (the word
+  small, as "Stage" is; the numeral alone under 360 px), and Retreat (two taps; it costs nothing)
+  where the quest pill sits; the mode pill steps aside. A Sovereign's second phase is said by name,
+  at its gate too: "The Mirror Knight rises again. Phase two: Mirror Split." (it said "The Warden
+  remembers its oath").
+- **Crowns** sit in the top bar after essence once there are any, or while a Reckoning (list, card,
+  fight or result) is open. Under 360 px there is room for two currencies: Crowns show only then, in
+  essence's place.
+- **Crowning (Army).** A crownable shadow's name carries its crown (0 to 3) as crown pips and its line
+  names its crowned rule. Crown sits with Star and Bond (the cost, gold when it is the next step) and
+  opens the crown card (`crown`): the pips, the rule's words, what it does now (`crownRuleText`) and
+  what the next crown adds (crown I: the rule's numbers; II and III: `crownStepText`), the Crowns held,
+  the Legion Strike's words and whether it is in play, and a hold to crown (Crowns are slow to earn;
+  the codebase holds for the path and Ascension). Crowning says so in a gilt line with the level-up
+  tone, and the new pip and the portrait flare. "Fielded 5/6 · Legion Strike in play / off" sits over
+  the roster (a tap explains it), and the army summary's detail carries the Legion Strike too.
+- **Path Awakening (Skills).** Once the path is chosen, its card at the head of the seals is the
+  awakening card: the awakened name, the rank in pips in the path's colour, and the next rank's cost
+  (below stage 61, what opens it). On a short phone it takes the seal detail's place until a seal is
+  tapped, as the path card did. It opens the awakening card (`awakening`): the rule now and at the next
+  rank, the paired signature skill and whether it is equipped, the Rift Cores, a hold to awaken.
+- **Power.** The engine's "monarch" source shows as two rows, crowned shadows (to Army) and path
+  awakening (to Skills); its share is divided by each part's logarithm of the product, so they add up
+  to it exactly.
+- **The Next line** (veteran order): a Sovereign to bind, a shadow ready to crown (a fielded one first),
+  an awakening rank in reach, a Reckoning tier never cleared (the lowest), then a signature skill, a
+  Rank Trial, a star, points, an ability rank, a repeat Reckoning with keys left (the highest cleared
+  tier), the next gate. Its tap opens the crown, awakening or Reckoning card.
+- **Buy max (Hero).** A Buy x1 / Max switch beside the badges. In Max a tap on a stat buys every level
+  gold allows, to its cap or ceiling, and each cell shows beforehand the levels ("+91 · Lv 181"), their
+  cost and what they add; the hold, one level at a time, is the other mode (kept for the session).
+- **Enhance all (Gear, Worn).** Every worn item as far as gold allows, the cheapest next level first,
+  with one line after; beforehand it shows the levels, the Power they add and the gold. The Worn tab
+  carries a dot while it can buy something. On the owner's save its six legendary pieces go from +1 to
+  +30 for 500K gold and +8.8B Power (from 5.0B). Item Upgrade (a hold) stays.
+- Both repeat the single purchase (`buyMaxStat` is `upgradeStat` repeated, `enhanceAll` is
+  `upgradeItemOnce`, the gear panel's Upgrade, repeated), so they cost and give exactly what buying one
+  at a time would; a test buys both ways and compares gold, levels and objective counts.
+
+**Found while building them.**
+- Deploy best does not value crowns: `armyStrength` scores a shadow by level, bond, stars and
+  synergies, and a Sovereign by its kit; a crown's might (x1.25, x1.5), its crowned rule, a crowned
+  King's or Warden's Sovereign might and endurance, and the Legion Strike are not counted. Deploy best
+  can bench a crowned shadow (and end the Legion Strike). Left for the simulation.
+- `crownStepText(defId, 1)` reads "...struck again by a mirror image. (each mirror's blow 150% of
+  his)." (a sentence's full stop, then a parenthesis): the crown card shows crown I as the rule's
+  numbers under the description instead. `awakeningRuleText` reads "a bolt of 6 of his blows" and "an
+  eruption of 2.5 of his blows" (meaning six times his blow): clear enough beside the description, but
+  "6x his blow" would read better.
 
 ## Testing
 
