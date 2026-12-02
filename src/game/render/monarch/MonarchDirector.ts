@@ -8,9 +8,9 @@ import type { BodyMod, SigBody, SigHost } from "../signatures/host";
 import type { SigKit } from "../signatures/kit";
 import type { RigSpec } from "../rigs/Rig";
 import { crownedSpec, crownLevel } from "../rigs/crowned";
-import { Piece, PiecePool, ShapeBank, q } from "../sovereigns/shapes";
+import { Piece, PiecePool, ShapeBank, q, type ShapeDraw } from "../sovereigns/shapes";
 import { arms, ellipseLine } from "../sovereigns/marks";
-import { brokenRing, crownGlyph, glow, lane, mirror, pipArc, shieldCracks, shieldDome, singularity, stormEye, timerArc } from "./marks";
+import { brokenRing, crownGlyph, cutArc, forkGlyph, glow, lane, mirror, pipArc, slashLine, shieldCracks, shieldDome, singularity, stormEye, timerArc } from "./marks";
 import { MonBolts } from "./bolts";
 import { shard, softCircle, spark } from "../textures";
 import { easeInCubic, easeOutBack, easeOutCubic } from "../anim/ease";
@@ -93,6 +93,23 @@ interface Cast {
   /** Its one-off beat has played (the oath's shield shattering). */
   fired: boolean;
 }
+
+/** A short-lived mark of a frequent moment (a mirror's slash, a blow's fork or crescent). */
+interface Flick {
+  p: Piece | null;
+  life: number;
+  total: number;
+  alpha: number;
+  grow: number;
+  x: number;
+  y: number;
+  sx: number;
+  sy: number;
+  rot: number;
+}
+
+/** Frequent marks live at once (the oldest is reused). */
+export const FLICKS = 10;
 
 interface Hold {
   id: number;
@@ -193,6 +210,7 @@ export class MonarchDirector {
   private legionTitleT = -1;
   private shakeAt = -10;
   private blowAt = -10;
+  private blowSeq = 0;
   private imageAt = -10;
   private readonly named = new Set<string>();
   private static legionNamed = 0;
@@ -482,8 +500,10 @@ export class MonarchDirector {
     const mx = this.mp.x;
     const my = this.mp.y - this.b2.height * 0.48;
     // The pale image's slash: a line of light from the glass to the foe, and its cut across it.
-    kit.slash(mx, my, tx, ty, ARMY_INK, lighten(accent, 0.4), 2.2, 0.2);
-    kit.cut(tx, ty, tb.height * 0.42, -2.4 + (index % 2) * 1.2, 1.6, ARMY_INK, CROWN_LIGHT, 3, 0.24, { squash: 0.8 });
+    const len = Math.hypot(tx - mx, ty - my);
+    this.flick("slashLine", slashLine, 2.2, ARMY_INK, lighten(accent, 0.4), 0, mx, my, len / 100, 1, Math.atan2(ty - my, tx - mx), 1, 0.2);
+    const r = q(tb.height * 0.42, 2);
+    this.flick("cutArc", cutArc, r, 3, ARMY_INK, CROWN_LIGHT, tx, ty, index % 2 === 0 ? 1 : -1, 0.8, 0, 1, 0.24, 0.15);
     // The image itself leaps out of a mirror now and then (never one per blow: a body struck ten
     // times a second must not fill with ghosts).
     if (this.now - this.imageAt >= this.tier.imageEvery) {
@@ -743,8 +763,10 @@ export class MonarchDirector {
       // A small fork of lightning off the blow: three jagged strokes (painted with the kit's own).
       const ang = -0.6 + Math.random() * 1.2 + (Math.random() < 0.5 ? Math.PI : 0);
       const r = (18 + rank * 3) * u;
-      this.fork(x, y, ang, r, L.ink, L.main);
-      if (big && rank >= 4) this.fork(x, y, ang + Math.PI, r * 0.7, L.ink, L.deep);
+      const rq = q(r, 2);
+      this.flick("forkGlyph", forkGlyph, rq, this.blowSeq % 4, L.ink, L.main, x, y, 1, 1, ang, 1, 0.12);
+      if (big && rank >= 4) this.flick("forkGlyph", forkGlyph, rq, (this.blowSeq + 2) % 4, L.ink, L.deep, x, y, 0.7, 0.7, ang + Math.PI, 1, 0.12);
+      this.blowSeq += 1;
     } else if (a.path === "infernal") {
       const o = kit.o(x, y, spark(), L.main);
       o.speed[0] = 40;
@@ -760,23 +782,9 @@ export class MonarchDirector {
       kit.emit(Math.round(4 * more));
       o.colors = undefined;
     } else {
-      kit.cut(x, y, b.height * 0.32, -2.2 + Math.random() * 0.6, 1.3, L.ink, L.main, 2.4, 0.18, { squash: 0.85 });
+      this.flick("cutArc", cutArc, q(b.height * 0.32, 2), 2.4, L.ink, L.main, x, y, Math.random() < 0.5 ? 1 : -1, 0.85, -0.3 + Math.random() * 0.6, 1, 0.18, 0.12);
     }
     if (big && rank >= 2) kit.ring(x, y, 4, (24 + rank * 4) * u, 0.22, -1, L.main, 2, { ground: false, squash: 1 });
-  }
-
-  private fork(x: number, y: number, ang: number, r: number, ink: number, light: number): void {
-    const kit = this.kit;
-    const c = Math.cos(ang);
-    const sn = Math.sin(ang);
-    const j = r * 0.22;
-    const x1 = x + c * r * 0.4 - sn * j;
-    const y1 = y + sn * r * 0.4 + c * j;
-    const x2 = x + c * r * 0.7 + sn * j;
-    const y2 = y + sn * r * 0.7 - c * j;
-    kit.slash(x, y, x1, y1, ink, light, 1.6, 0.12);
-    kit.slash(x1, y1, x2, y2, ink, light, 1.4, 0.12);
-    kit.slash(x2, y2, x + c * r, y + sn * r, ink, light, 1.1, 0.12);
   }
 
   private onProc(e: ProcEvent): void {
@@ -881,6 +889,7 @@ export class MonarchDirector {
     // The Legion Strike plays in real time (the Fury's last beat slows the fight; the blink must not).
     this.updateLegions(dt > 0 ? real : 0);
     this.updateProcs(dt);
+    this.updateFlicks(dt > 0 ? real : 0);
     this.drawPath(dt, view);
     for (const [k, p] of this.pieces) {
       if (p.stamp === this.stamp) continue;
@@ -1216,6 +1225,39 @@ export class MonarchDirector {
 
   private readonly stackList: number[] = [];
 
+  // ---- frequent marks: shared shapes on a ring of pieces, only moved and faded (the kit's cuts are
+  // painted again every frame while any lives; a blow a tenth of a second kept it painting always)
+
+  private readonly flicks: Flick[] = [];
+  private flickNext = 0;
+
+  private flick(kind: string, draw: ShapeDraw, a: number, b: number, c: number, d: number, x: number, y: number, sx: number, sy: number, rot: number, alpha: number, life: number, grow = 0): void {
+    if (this.flicks.length === 0) for (let i = 0; i < FLICKS; i++) this.flicks.push({ p: null, life: 0, total: 1, alpha: 0, grow: 0, x: 0, y: 0, sx: 1, sy: 1, rot: 0 });
+    const f = this.flicks[this.flickNext]!;
+    this.flickNext = (this.flickNext + 1) % FLICKS;
+    if (!f.p) f.p = this.pool.take(this.fxA, true);
+    f.p.shared(this.bank, kind, draw, a, b, c, d);
+    f.life = f.total = life;
+    f.alpha = alpha;
+    f.grow = grow;
+    f.x = x;
+    f.y = y;
+    f.sx = sx;
+    f.sy = sy;
+    f.rot = rot;
+    f.p.at(x, y, sx, sy, rot, alpha);
+  }
+
+  private updateFlicks(real: number): void {
+    for (const f of this.flicks) {
+      if (!f.p || f.life <= 0) continue;
+      f.life -= real;
+      const k = Math.max(0, f.life / f.total);
+      const g = 1 + f.grow * (1 - k);
+      f.p.at(f.x, f.y, f.sx * g, f.sy * g, f.rot, f.alpha * k);
+    }
+  }
+
   private drawHoles(dt: number, view: MonarchView, L: { main: number; hot: number; ink: number }): void {
     const aw = view.awaken!;
     const sig = this.host.sig;
@@ -1366,6 +1408,11 @@ export class MonarchDirector {
     this.bolts.clear();
     for (const p of this.pieces.values()) this.pool.give(p);
     this.pieces.clear();
+    for (const f of this.flicks) {
+      if (f.p) this.pool.give(f.p);
+      f.p = null;
+      f.life = 0;
+    }
     this.bank.clear();
     this.bladeTint = -1;
   }

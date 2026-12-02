@@ -7,14 +7,14 @@ import { NO_WHITE } from "./regalia";
  * of light and gilded regalia, richer at each crown.
  *
  *  - Crown 1: a gilt crown on the head (a ring of light over the Crownless King's own broken one),
- *    a soft gold halo behind it, a crescent of gold along each shoulder. Eyes and glow turn gold.
+ *    a soft gold glow round its points, a crescent of gold along each shoulder. Eyes and glow turn gold.
  *  - Crown 2: gilt plates on the shoulders, gold bands on the forearms, a sigil on the chest; the
  *    crown grows two points.
  *  - Crown 3: a mantle's gold collar and two motes of light circling the crown; seven points.
  *
  * Every piece is a shared part (drawn once per kind, like the rig's own body) hung on the rig's
- * bones, so it moves with the pose and costs no geometry per frame; only the halo's breath and the
- * motes' orbit change, on the transform and the alpha.
+ * bones, so it moves with the pose and costs no geometry per frame; only the motes' orbit changes,
+ * on the transform and the alpha. Crown 1 adds two parts to a figure (its crown, its shoulders).
  */
 export type CrownLevel = 1 | 2 | 3;
 
@@ -63,7 +63,6 @@ export interface CrownedAnchors {
 }
 
 export class CrownedForm {
-  private readonly halo: Graphics;
   private readonly motes: Graphics[] = [];
   private readonly moteHolder: Container | null = null;
 
@@ -73,18 +72,6 @@ export class CrownedForm {
   ) {
     const { u, headR, torsoW, torsoH } = a;
     const c = level;
-    // The halo behind the head (soft gold, breathing), never whitened by a blow. Drawn in normal
-    // blend like the rest of the figure: added light inside a figure would break its batch.
-    const haloHolder = new Container();
-    haloHolder.label = NO_WHITE;
-    this.halo = a.part((g) => {
-      g.ellipse(0, 0, headR * (1.45 + 0.1 * c), headR * (1.2 + 0.08 * c)).fill({ color: GOLD, alpha: 0.16 });
-      g.ellipse(0, 0, headR * (1.05 + 0.06 * c), headR * (0.9 + 0.05 * c)).fill({ color: LIGHT, alpha: 0.14 });
-    });
-    haloHolder.addChild(this.halo);
-    haloHolder.position.set(0, -headR * 0.7);
-    a.head.addChildAt(haloHolder, 0);
-
     // The crown: gilt points on a band (3, 5, 7), or for a figure that wears its own, a ring of light over it.
     const crown = a.part((g) => {
       if (a.hasCrown) {
@@ -99,6 +86,10 @@ export class CrownedForm {
       }
       const cy = -headR * 0.78;
       const n = 3 + 2 * (c - 1);
+      // Its light: a soft gold glow round the points, in the crown's own part (a part of its own
+      // behind the head cost each crowned figure another object to draw).
+      g.ellipse(0, cy - headR * 0.45, headR * (1.15 + 0.1 * c), headR * (0.75 + 0.08 * c)).fill({ color: GOLD, alpha: 0.12 });
+      g.ellipse(0, cy - headR * 0.4, headR * (0.85 + 0.06 * c), headR * (0.5 + 0.05 * c)).fill({ color: LIGHT, alpha: 0.12 });
       const w = headR * (0.72 + 0.05 * c);
       const tall = headR * (0.62 + 0.12 * c);
       const pts: number[] = [-w, cy];
@@ -173,10 +164,9 @@ export class CrownedForm {
     }
   }
 
-  /** The halo breathes; the motes circle the crown. `dt` 0 holds them. */
+  /** The motes circle the crown. `dt` 0 holds them. */
   update(dt: number, clock: number): void {
     if (dt <= 0) return;
-    this.halo.alpha = 0.75 + Math.sin(clock * 2.1) * 0.25;
     if (this.moteHolder) {
       const r = this.a.headR * 1.5;
       for (let i = 0; i < this.motes.length; i++) {

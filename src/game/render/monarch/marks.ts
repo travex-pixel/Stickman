@@ -126,3 +126,28 @@ export function mirror(c: GraphicsContext, pw: number, ph: number, ink: number, 
   c.roundRect(-pw / 2, -ph, pw, ph, pw * 0.45).stroke({ width: 1.4, color: frame, alpha: 0.95 });
   c.moveTo(-pw * 0.22, -ph * 0.72).lineTo(-pw * 0.02, -ph * 0.86).stroke({ width: 1.2, color: 0xffffff, alpha: 0.7 });
 }
+
+/** A line of light along +x, 100 long (origin at its start): scaled along x to any length, its width kept. */
+export function slashLine(c: GraphicsContext, w: number, ink: number, light: number): void {
+  c.moveTo(0, 0).lineTo(100, 0).stroke({ width: w * 2.2, color: ink, alpha: 0.4 });
+  c.moveTo(0, 0).lineTo(100, 0).stroke({ width: w, color: light, alpha: 1 });
+}
+
+/** A cut's crescent of radius `r` (origin at its centre), opening up and to the right. */
+export function cutArc(c: GraphicsContext, r: number, w: number, ink: number, light: number): void {
+  c.arc(0, 0, r, -2.3, -0.5).stroke({ width: w * 2.2, color: ink, alpha: 0.4 });
+  c.arc(0, 0, r, -2.3, -0.5).stroke({ width: w, color: light, alpha: 1 });
+}
+
+/** A small fork of lightning `r` long along +x (origin at its root), one of four shapes. */
+export function forkGlyph(c: GraphicsContext, r: number, variant: number, ink: number, light: number): void {
+  const j = [[0.22, -0.2, 0.12], [-0.18, 0.24, -0.1], [0.26, 0.1, -0.22], [-0.24, -0.16, 0.2]][variant % 4]!;
+  const pts = [0, 0, r * 0.35, r * j[0]!, r * 0.62, r * j[1]!, r, r * j[2]!];
+  for (const [w, col, a] of [[2.6, ink, 0.4], [1.2, light, 1]] as const) {
+    c.moveTo(pts[0]!, pts[1]!);
+    for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i]!, pts[i + 1]!);
+    c.stroke({ width: w, color: col, alpha: a, join: "bevel" });
+  }
+  // A short branch off the middle.
+  c.moveTo(pts[2]!, pts[3]!).lineTo(r * 0.55, r * (j[0]! - 0.3)).stroke({ width: 1, color: light, alpha: 0.8 });
+}
