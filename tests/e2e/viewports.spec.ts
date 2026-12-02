@@ -565,3 +565,111 @@ for (const w of [320, 360, 390, 412]) {
     await ctx.close();
   });
 }
+
+// The Monarch update's sheets: the Reckonings and a tier's card, a Reckoning's result card, the crown
+// and awakening cards, and Buy max and Enhance all. Their actions stay on screen, nothing runs off the
+// side, and the top bar keeps the stage clear of the currencies with Crowns showing.
+for (const vp of [
+  { w: 320, h: 568 },
+  { w: 412, h: 915 },
+]) {
+  test(`the Monarch sheets fit ${vp.w}x${vp.h}`, async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    await waitForGame(page);
+    const run = (src: string) => page.evaluate((s) => new Function("c", `return (${s})(c)`)((window as unknown as { __ASCEND__: unknown }).__ASCEND__), src);
+    await run(`c => {
+      const p = c.profile;
+      p.tutorial.finished = true;
+      p.player.level = 570;
+      p.player.rank = 5;
+      p.skills.unlocked = ['c1', 'c2', 'c3'];
+      p.player.weaponPath = 'voidfang';
+      p.player.gold = 3e8;
+      p.player.crowns = 30;
+      p.player.riftCores = 20;
+      p.player.statLevels = { attack: 90, maxHp: 90, attackSpeed: 30, critChance: 40, critDamage: 90, defense: 90 };
+      p.progress.bestStage = 84;
+      p.progress.currentStage = 84;
+      p.summons.firstSummonSeen = true;
+      p.summons.collection = ['bastion', 'ashborn_bulwark', 'hollow_warden', 'rift_caller', 'mirror_knight', 'storm_titan'].map((d, i) => ({ instanceId: 's' + i, defId: d, level: 40, xp: 0, bond: 10, shards: 0, stars: 3, deployed: i < 5, recruitedAt: i }));
+      p.modes.reckoning.mirror_knight = { cleared: 2, best: [61.2, 77.9, 0] };
+      const t = { weapon: 'warden_cleaver', helm: 'hollow_visage', chest: 'ashplate', gloves: 'grip_of_the_deep', boots: 'greaves_of_the_verge', relic: 'essence_locket' };
+      p.equipment.inventory = Object.keys(t).map((slot, i) => ({ uid: 'g' + i, templateId: t[slot], slot, rarity: 'legendary', level: 1, mainStat: 'attack', mainValue: 100, substats: [] }));
+      p.equipment.equipped = Object.fromEntries(p.equipment.inventory.map((i) => [i.slot, i.uid]));
+      c.refreshKeys();
+      c.commit();
+      c.startRun(84);
+      for (let i = 0; i < 8; i++) c.closeModal();
+    }`);
+    const settled = async (modal: string) =>
+      page.waitForFunction(
+        (m) => {
+          const sheet = document.querySelector(`[data-testid=${m}] .panel-surface`);
+          if (!sheet) return false;
+          const t = getComputedStyle(sheet).transform;
+          return t === "none" || t === "matrix(1, 0, 0, 1, 0, 0)";
+        },
+        modal,
+        { timeout: 15_000 },
+      );
+    const onScreen = async (id: string) => {
+      const box = await page.getByTestId(id).boundingBox();
+      expect(box, `${id} rendered`).not.toBeNull();
+      expect(box!.y, `${id} top`).toBeGreaterThanOrEqual(0);
+      expect(box!.y + box!.height, `${id} bottom at ${vp.w}x${vp.h}`).toBeLessThanOrEqual(vp.h + 0.5);
+      expect(box!.x + box!.width, `${id} right at ${vp.w}x${vp.h}`).toBeLessThanOrEqual(vp.w + 0.5);
+    };
+    const noSideScroll = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+    await run("c => c.openReckonings()");
+    await settled("modal-reckoning_pick");
+    // The tiers of the first Sovereign and the top bar's Crowns, with the stage still clear of them.
+    for (const id of ["reckoning-mirror_knight-1", "reckoning-mirror_knight-2", "reckoning-mirror_knight-3", "crowns"]) await onScreen(id);
+    const bar = await page.evaluate(() => {
+      const r = (s: string) => document.querySelector(`[data-testid=${s}]`)!.getBoundingClientRect();
+      return { stage: r("stage-label").right, gold: r("gold").left };
+    });
+    expect(bar.stage, "the stage stays clear of the currencies").toBeLessThanOrEqual(bar.gold);
+    await noSideScroll();
+
+    await run("c => c.openReckoning('mirror_knight', 3)");
+    await settled("modal-reckoning_ready");
+    await onScreen("reckoning-fight");
+    await onScreen("reckoning-back");
+    await noSideScroll();
+
+    await run(`c => c.uiStore.update((u) => ({ ...u, modal: { kind: 'mode_result', mode: 'reckoning', title: 'The Mirror Knight reckoned', subtitle: 'Reckoning II', success: true, record: true, lines: [{ label: 'Crowns', value: '+10', tone: 'gold' }, { label: 'Time', value: '77.9 s' }, { label: 'Best', value: '77.9 s' }, { label: 'Unlocked', value: 'Reckoning III', tone: 'violet' }], reckoning: { sovereign: 'mirror_knight', tier: 2, won: true, seconds: 77.9, best: 77.9, newBest: true, crowns: 10, keySpent: false, unlocked: 3 } } }))`);
+    await settled("modal-mode_result");
+    for (const id of vp.w >= 360 ? ["mode-return", "reckoning-list", "mode-again"] : ["mode-return", "mode-again"]) await onScreen(id);
+    // The way on reads whole.
+    expect(await page.evaluate(() => { const s = document.querySelector("[data-testid=mode-again] span.truncate") as HTMLElement; return s.scrollWidth <= s.clientWidth + 0.5; })).toBe(true);
+    await expect(page.getByTestId("mode-again")).toContainText("Reckoning III");
+    await noSideScroll();
+
+    await run("c => { c.closeModal(); c.setPanel('summons'); c.selectSummon('s4'); }");
+    await onScreen("crown-button");
+    await run("c => c.openCrown('s4')");
+    await settled("modal-crown");
+    await onScreen("crown-confirm");
+    await onScreen("crown-close");
+    await noSideScroll();
+
+    await run("c => { c.closeModal(); c.setPanel('skills'); }");
+    await onScreen("awakening-card-button");
+    await run("c => c.openAwakening()");
+    await settled("modal-awakening");
+    await onScreen("awaken-confirm");
+    await noSideScroll();
+
+    await run("c => { c.closeModal(); c.setPanel('hero'); }");
+    await page.getByTestId("buy-mode").click();
+    for (const id of ["buy-mode", "rank-badge", "buy-max-attack", "buy-max-critDamage"]) await onScreen(id);
+    await page.getByTestId("buy-mode").click();
+    await run("c => c.setPanel('gear')");
+    await page.getByTestId("gear-view-worn").click();
+    await onScreen("enhance-all");
+    await noSideScroll();
+    await ctx.close();
+  });
+}
