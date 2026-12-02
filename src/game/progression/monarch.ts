@@ -20,7 +20,17 @@ import {
   type AwakeningDef,
   type CrownAbilityDef,
   type ReckoningTier,
+  type CrownableId,
+  CROWN,
+  CROWN_MIGHT,
+  CROWN_RULE,
+  LEGION,
+  AWAKEN_POWER,
+  HORIZON,
+  SUNFIRE,
+  THUNDER,
 } from "../data/monarch";
+import { SIGNATURES } from "../data/signatures";
 
 export type Refusal = { ok: true } | { ok: false; reason: string };
 
@@ -129,16 +139,65 @@ export function crownViews(p: Profile): CrownView[] {
     .map((s) => ({ instanceId: s.instanceId, defId: s.defId, crown: crownOf(s), ability: crownAbilityFor(s.defId as Parameters<typeof crownAbilityFor>[0]), cost: crownCost(s), can: canCrown(p, s.instanceId), nextText: crownStepText(s.defId, crownOf(s) + 1) }));
 }
 
-/** The words for a crown step (1: the crowned rule; 2 and 3: how it grows). Filled by the simulation. */
-export function crownStepText(defId: string, step: number): string {
-  if (!isCrownable(defId) || step > CROWN_MAX) return "";
-  const a = crownAbilityFor(defId);
-  return step === 1 ? `${a.name}: ${a.description}` : `${a.name} grows stronger.`;
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+const num = (v: number) => `${+v.toFixed(2)}`;
+
+/** The crowned rule's own numbers at a crown (summons/crowns.ts), in the card's words. */
+export function crownRuleText(defId: CrownableId, crown: number): string {
+  const r = CROWN_RULE[crown] ?? 1;
+  switch (defId) {
+    case "mirror_knight":
+      return `each mirror's blow ${pct(CROWN.hall.share * r)} of his`;
+    case "storm_titan":
+      return `${CROWN.storm.bolts} bolts every ${num(CROWN.storm.every)} s, ${num(CROWN.storm.power * r)} of his blows each`;
+    case "void_queen":
+      return `the kneeling take +${pct(CROWN.coronation.bonus * r)} from the army`;
+    case "crownless_king":
+      return `the second lane ${num(CROWN.king.power * r)} of his blows, Court +${pct(CROWN.king.court * r)} a shadow`;
+    case "hollow_warden":
+      return `he keeps ${pct(Math.min(0.9, CROWN.vigil.keep * r))} of his health`;
+  }
 }
 
-/** Whether the Legion Strike is in play: at least one crowned shadow fielded. Filled by the simulation. */
+/**
+ * The words for a crown step (1: the crowned rule; 2 and 3: how it grows), from the tuned numbers.
+ * Every number here is tied to its rule by a test (tests/unit/monarchRules.test.ts).
+ */
+export function crownStepText(defId: string, step: number): string {
+  if (!isCrownable(defId) || step < 1 || step > CROWN_MAX) return "";
+  const a = crownAbilityFor(defId);
+  const legend = defId === "crownless_king" || defId === "hollow_warden";
+  if (step === 1) return `${a.name}: ${a.description} (${crownRuleText(defId, 1)}${legend ? "; he strikes with a Sovereign's might" : ""}).`;
+  return `${a.name}: ${crownRuleText(defId, step)}, was ${crownRuleText(defId, step - 1)}; its might x${num(CROWN_MIGHT[step] ?? 1)}.`;
+}
+
+/** The fielded shadows (deployed; a save never deploys past its slots). */
+function fielded(p: Profile): SummonInstance[] {
+  return p.summons.collection.filter((s) => s.deployed);
+}
+
+/** Whether the Legion Strike is in play: at least one crowned shadow fielded. */
 export function legionStrikeReady(p: Profile): boolean {
-  return p.summons.collection.some((s) => s.deployed && crownOf(s) >= 1);
+  return fielded(p).filter((s) => crownOf(s) >= 1).length >= 1;
+}
+
+/** The Legion Strike's words: each shadow's cut, in the warrior's blows. */
+export function legionStrikeText(): string {
+  return `As the Fury ends, every fielded shadow cuts its target: ${num(LEGION.power)} of his blows each, a crowned one ${num(LEGION.crowned)} (times its might).`;
+}
+
+/**
+ * What crowned shadows and the awakened path add to boss damage, as measured (DESIGN.md, "The Monarch
+ * update": the owner's save, boss fights on AUTO): Power counts them by this multiplier, as it counts
+ * signature skills. 1 with nothing crowned or awakened.
+ */
+export const CROWN_POWER_SHARE: readonly number[] = [0, 0.1, 0.14, 0.18];
+export const AWAKEN_POWER_SHARE: readonly number[] = [0, 0.12, 0.17, 0.22, 0.28, 0.34];
+
+export function monarchDamageMult(p: Profile): number {
+  let m = 1;
+  for (const s of fielded(p)) if (isCrownable(s.defId)) m *= 1 + (CROWN_POWER_SHARE[crownOf(s)] ?? 0);
+  return m * (1 + (AWAKEN_POWER_SHARE[awakeningRank(p)] ?? 0));
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -179,8 +238,26 @@ export function awakenPath(p: Profile): boolean {
   return true;
 }
 
-/** The words for an awakening rank (1: the colour and the rule; later ranks: how it grows). Filled by the simulation. */
+/** The awakened rule's numbers at a rank (combat/awakening.ts), in the card's words. */
+export function awakeningRuleText(path: AwakenablePath, rank: number): string {
+  const k = AWAKEN_POWER[rank] ?? 1;
+  switch (path) {
+    case "stormblade":
+      return `every ${THUNDER.charge[rank]} arcs a bolt of ${num(THUNDER.power * k)} of his blows, leaping to ${THUNDER.leaps} more`;
+    case "infernal":
+      return `at ${SUNFIRE.stacks[rank]} burns an eruption of ${num(SUNFIRE.power * k)} of his blows`;
+    case "voidfang":
+      return `the singularity tears ${num(HORIZON.power * k)} of his blows every ${num(HORIZON.tick)} s; a boss below ${pct(HORIZON.bossBelow)} opens one every ${num(HORIZON.bossEvery[rank] ?? 2.5)} s`;
+  }
+}
+
+/**
+ * The words for an awakening rank (1: the colour and the rule; later ranks: how it grows), from the
+ * tuned numbers (tied to the rules by tests/unit/monarchRules.test.ts).
+ */
 export function awakeningStepText(path: AwakenablePath, rank: number): string {
   const d = AWAKENINGS[path];
-  return rank === 1 ? `${d.ruleName}: ${d.description}` : `${d.ruleName} grows stronger.`;
+  if (rank < 1 || rank > AWAKENING_MAX) return "";
+  if (rank === 1) return `${d.ruleName}: ${d.description} (${awakeningRuleText(path, 1)}). With ${SIGNATURES[d.pairs].name} equipped: ${d.pairing}`;
+  return `${d.ruleName}: ${awakeningRuleText(path, rank)} (was ${awakeningRuleText(path, rank - 1)}).`;
 }

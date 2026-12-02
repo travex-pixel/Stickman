@@ -4,7 +4,7 @@ import { runMigrations } from "@/persistence/migrations";
 import { createDefaultProfile, PROFILE_VERSION, type SummonInstance } from "@/game/progression/profile";
 import { computeModifiers } from "@/game/progression/stats";
 import { SUMMONS } from "@/game/data/summons";
-import { CROWNABLE_IDS, CROWN_ABILITIES, AWAKENINGS, crownAbilityFor } from "@/game/data/monarch";
+import { AWAKENING_COSTS, CROWNABLE_IDS, CROWN_ABILITIES, CROWN_COSTS, AWAKENINGS, crownAbilityFor } from "@/game/data/monarch";
 import { awakenPath, canAwaken, canCrown, canStartReckoning, crownShadow, reckoningViews } from "@/game/progression/monarch";
 
 const shadow = (defId: string, deployed: boolean, extra: Partial<SummonInstance> = {}): SummonInstance => ({ instanceId: `${defId}-1`, defId, level: 40, xp: 0, bond: 10, shards: 0, stars: 3, deployed, recruitedAt: 1, ...extra });
@@ -88,13 +88,13 @@ describe("the Monarch contract (save v16)", () => {
     for (let i = 0; i < 3; i++) expect(crownShadow(p, "void_queen-1")).toBe(true);
     expect(crownShadow(p, "void_queen-1")).toBe(false);
     expect(p.summons.collection[0]!.crown).toBe(3);
-    expect(p.player.crowns).toBe(1000 - 12 - 24 - 40);
+    expect(p.player.crowns).toBe(1000 - CROWN_COSTS[0]! - CROWN_COSTS[1]! - CROWN_COSTS[2]!);
 
     expect(canAwaken(p)).toEqual({ ok: false, reason: "Choose a weapon path first" });
     p.player.weaponPath = "voidfang";
     expect(canAwaken(p).ok).toBe(false);
     p.progress.bestStage = 61;
-    p.player.riftCores = 6;
+    p.player.riftCores = AWAKENING_COSTS[0]!;
     expect(awakenPath(p)).toBe(true);
     expect(p.player.awakening.voidfang).toBe(1);
     expect(p.player.riftCores).toBe(0);

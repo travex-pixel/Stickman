@@ -19,6 +19,7 @@ import { fmt } from "@/lib/format";
 import { APEX_NAME, apexOpen, apexRanks, apexVisible } from "@/game/progression/apex";
 import { equippedSignatures, isDiscovered, signatureRank, signatureState, signaturesVisible } from "@/game/progression/signatures";
 import { SIGNATURES, type SignatureId } from "@/game/data/signatures";
+import { awakeningRank } from "@/game/progression/monarch";
 import { APEX_SKILLS, doubleChance, tripleChance } from "@/game/data/apex";
 import { cn } from "@/lib/cn";
 
@@ -40,6 +41,7 @@ const SOURCE: Record<PowerSource, { label: string; icon: IconName; go: Go }> = {
   tree: { label: "Aether tree", icon: "rift", go: "ascend" },
   apex: { label: "Apex", icon: "bolt", go: "apex" },
   signatures: { label: "Signature skills", icon: "sigil", go: "signatures" },
+  monarch: { label: "Crowns and awakening", icon: "core", go: "summons" },
 };
 
 const SHORT: Record<UpgradeableStat, string> = { attack: "Attack", maxHp: "Health", defense: "Defence", attackSpeed: "Attack speed", critChance: "Crit rate", critDamage: "Crit damage" };
@@ -110,6 +112,11 @@ export function sourceDetail(p: Profile, s: PowerSource): string {
       const on = equippedSignatures(p).filter((x): x is SignatureId => x !== null);
       if (!on.length) return signatureState(p).discovered.length ? "Equip a found skill in Skills, Signatures" : "Found by deeds in battle, from the stage-20 boss";
       return `${on.map((id) => `${SIGNATURES[id].name} ${signatureRank(p, id)}`).join(", ")}${isDiscovered(p, "sovereign_awakening") ? ", crowned" : ""}`;
+    }
+    case "monarch": {
+      const crowned = p.summons.collection.filter((x) => x.deployed && (x.crown ?? 0) > 0).length;
+      const rank = awakeningRank(p);
+      return crowned || rank ? [crowned ? `${crowned} crowned ${crowned === 1 ? "shadow" : "shadows"} fielded` : "", rank ? `path awakened ${rank}` : ""].filter(Boolean).join(", ") : "Crown a legendary shadow, or awaken your path";
     }
   }
 }
