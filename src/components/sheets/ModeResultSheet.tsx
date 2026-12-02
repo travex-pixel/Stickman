@@ -92,7 +92,9 @@ function ReckoningActions({ rk }: { rk: ReckoningResult }) {
   const { tier, enabled, label, short } = againButton(profile, rk);
   const back = () => {
     c.returnToCampaign();
-    c.openReckonings();
+    // A card held back during the fight (a perk, a technique) comes up as the result card goes:
+    // the list must not take its place, or that card is lost. The Rift's row opens the list too.
+    if (!c.uiStore.get().modal) c.openReckonings();
   };
   return (
     <div className="mt-5 flex items-center gap-2">
