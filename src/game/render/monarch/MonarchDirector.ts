@@ -513,7 +513,7 @@ export class MonarchDirector {
         const facing: 1 | -1 = tx >= mx ? 1 : -1;
         const x = mx + (tx - mx) * 0.55;
         const y = this.mp.y + (tb.y - this.mp.y) * 0.55;
-        kit.afterimage("hall-image", spec, x, y, this.b2.scale, facing, "attack", index % 3, 0xe8eefc, this.reduced ? 0.4 : 0.55, 0.22);
+        kit.afterimage("hall-image", spec, x, y, this.b2.scale, facing, "attack", index % 3, 0xe8eefc, this.reduced ? 0.4 : 0.55, 0.2);
       }
     }
   }
@@ -1115,7 +1115,7 @@ export class MonarchDirector {
 
   /** A shadow of the army shines while the field kneels (bound once: no closure per frame). */
   private readonly ringAlly = (id: number): void => {
-    if (this.armyRing >= 8 || !this.host.sig.body(id, this.b2)) return;
+    if (this.armyRing >= 6 || !this.host.sig.body(id, this.b2)) return;
     const b = this.b2;
     const rx = q(Math.max(16, b.height * 0.3), 2);
     this.piece(SLOT.army + this.armyRing, true, true).shared(this.bank, "ellipseLine", ellipseLine, rx, q(rx * 0.34, 1), 2, CROWN_GOLD, 0.85).at(b.x, b.y, 1, 1, 0, 0.6 + 0.3 * Math.sin(this.now * 5 + id));

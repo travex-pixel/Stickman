@@ -87,7 +87,7 @@ export interface MonarchTier {
 }
 
 export const MONARCH_TIERS: Record<VisualQuality, MonarchTier> = {
-  full: { legionImages: 6, mirrors: 6, sigils: 12, stackFoes: 12, eyeArms: 3, imageEvery: 0.12, blowEvery: 0.06 },
-  balanced: { legionImages: 6, mirrors: 5, sigils: 8, stackFoes: 8, eyeArms: 2, imageEvery: 0.18, blowEvery: 0.1 },
-  performance: { legionImages: 3, mirrors: 4, sigils: 5, stackFoes: 5, eyeArms: 1, imageEvery: 0.3, blowEvery: 0.18 },
+  full: { legionImages: 6, mirrors: 5, sigils: 8, stackFoes: 10, eyeArms: 2, imageEvery: 0.3, blowEvery: 0.06 },
+  balanced: { legionImages: 6, mirrors: 4, sigils: 6, stackFoes: 8, eyeArms: 1, imageEvery: 0.45, blowEvery: 0.1 },
+  performance: { legionImages: 3, mirrors: 3, sigils: 4, stackFoes: 5, eyeArms: 1, imageEvery: 0.7, blowEvery: 0.18 },
 };
