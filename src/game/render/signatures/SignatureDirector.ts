@@ -740,6 +740,8 @@ export class SignatureDirector {
   /** A new world (or the preview closing): every cast, mark and modifier is dropped. */
   reset(): void {
     for (const s of this.stages.slice()) this.drop(s);
+    // A new world starts with no Soul Feeder charge (the simulation's is the world's own).
+    DevourerStage.resetCharge();
     this.stages.length = 0;
     this.byCast.clear();
     for (const id of [...this.marks.keys()]) this.dropMarks(id);

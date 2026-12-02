@@ -1,4 +1,4 @@
-import type { Graphics } from "pixi.js";
+import type { Graphics, Sprite } from "pixi.js";
 import type { Vec2 } from "../../../engine/math";
 import { curvePoint, devourerCurve } from "../../../signatures/geometry";
 import { easeOutBack, easeOutCubic } from "../../anim/ease";
@@ -20,7 +20,9 @@ import { SerpentPath, type Dragon } from "./dragon";
  *                ripple down it. The jaw opens as a foe comes near and snaps shut on each bite (crimson
  *                crescents, ink spray); smoke trails off its back; a second rift swallows it, tail last.
  *   feed         (Soul Feeder) a soul is torn from the fallen into the maw; the eyes and a light
- *                running down the spine burn brighter with each.
+ *                running down the spine burn brighter with each. The charge it stores is seen: a
+ *                soul light per stack circles the head (carried to the next cast, as the charge is),
+ *                and the bite that spends it breaks them in a ring of soul light.
  *   second_pass  (Ancient Devourer, or a crowned cast) it climbs out of the frame, turns, and dives
  *                from above onto the strongest knot left; `impact` is its landing.
  *
@@ -33,6 +35,8 @@ const FLIGHT = 64;
 const SOUL = 0xf0d8ff;
 /** Samples of the simulation's curve. */
 const SAMPLES = 90;
+/** The most soul lights shown circling the head (the Master's cap). */
+const SOULS_SHOWN = 5;
 
 export class DevourerStage extends Stage {
   private dragon: Dragon | null = null;
@@ -55,6 +59,15 @@ export class DevourerStage extends Stage {
   private readonly rift = { x: 0, y: 0, k: 0, open: false, on: false };
   private readonly exit = { x: 0, y: 0, k: 0, open: false, on: false };
   private feeds = 0;
+  /**
+   * Soul Feeder's stored charge as last seen (the feed beat's index is the simulation's stack count),
+   * spent by the next bite. Kept across casts, as the simulation carries it to the next one.
+   */
+  private static carried = 0;
+  private charge = 0;
+  private readonly souls: (Sprite | null)[] = [];
+  /** The charge's lights gathering in (0 to 1) and the spend's flare. */
+  private soulIn = 0;
   private smokeT = 0;
   private biteT = 0;
   private pushId = 0;
@@ -71,6 +84,12 @@ export class DevourerStage extends Stage {
     this.tail = 1.6;
     const fs = this.host.proj.fs(75);
     this.size = fs * (this.evo === "world_eater" ? 1.75 : 1.32) * (this.compact ? 0.8 : 1);
+    if (this.evo === "soul_feeder") this.charge = DevourerStage.carried;
+  }
+
+  /** A new fight: no charge is carried into it. */
+  static resetCharge(): void {
+    DevourerStage.carried = 0;
   }
 
   private flightY(wy: number): number {
@@ -89,7 +108,7 @@ export class DevourerStage extends Stage {
         this.startPass(e);
         break;
       case "feed":
-        this.feed(e.from);
+        this.feed(e.from, e.index);
         break;
       case "second_pass":
         this.secondPass(e);
@@ -121,13 +140,21 @@ export class DevourerStage extends Stage {
     if (e.sig !== "abyssal_devourer" || this.biteT > 0) return;
     this.biteT = 0.07;
     const d = this.dragon;
+    let x: number;
+    let y: number;
     if (d && d.headPos.visible) {
-      this.bite(d.mouth.x, d.mouth.y, e.targetId);
+      x = d.mouth.x;
+      y = d.mouth.y;
+      this.bite(x, y, e.targetId);
       d.jawOpen = 0;
     } else {
       const c = this.chestAt(e.pos, this.pt);
-      this.bite(c.x, c.y, e.targetId);
+      x = c.x;
+      y = c.y;
+      this.bite(x, y, e.targetId);
     }
+    // The bite that spends Soul Feeder's charge: its lights break into the foe in a ring of soul.
+    if (this.charge > 0 && this.evo === "soul_feeder") this.spend(x, y);
   }
 
   /** The rift where the dragon enters (moved to where its path comes into the frame at the pass). */
@@ -320,9 +347,14 @@ export class DevourerStage extends Stage {
     this.kit.stop(0.05, "sig-devourer-dive", 0.4);
   }
 
-  private feed(from: Vec2): void {
+  private feed(from: Vec2, stacks: number): void {
     const d = this.dragon;
     this.feeds += 1;
+    if (this.evo === "soul_feeder") {
+      this.charge = Math.max(1, Math.min(SOULS_SHOWN, stacks || this.charge + 1));
+      DevourerStage.carried = this.charge;
+      if (d && d.headPos.visible) this.kit.ring(d.mouth.x, d.mouth.y, 4, 30 * this.size, 0.35, -1, SOUL, 3, { ground: false, squash: 1 });
+    }
     if (d) d.burn = Math.min(3, 1 + this.feeds * 0.5);
     const a = this.chestAt(from, this.q);
     const to = d && d.headPos.visible ? d.mouth : a;
@@ -338,6 +370,52 @@ export class DevourerStage extends Stage {
     o.scale[1] = soul ? 0.42 : 0.26;
     this.kit.emit(soul ? 14 : 10);
     o.target = undefined;
+  }
+
+  /** Soul Feeder's charge spent on a bite (+50% a stack): a ring of soul light and the souls loosed. */
+  private spend(x: number, y: number): void {
+    const n = this.charge;
+    this.charge = 0;
+    DevourerStage.carried = 0;
+    const k = this.kit;
+    const r = 16 * this.size;
+    k.ring(x, y, 6, (26 + 8 * n) * this.size, 0.4, -1, SOUL, 3.5, { ground: false, squash: 1 });
+    k.cut(x, y, r * 1.25, -0.6, 1.6, 0x8a6ab8, 0xffffff, 3.4, 0.26);
+    const o = k.o(x, y, softCircle(), SOUL);
+    o.speed[0] = 60;
+    o.speed[1] = 180;
+    o.life[0] = 0.25;
+    o.life[1] = 0.5;
+    o.scale[0] = 0.16;
+    o.scale[1] = 0.32;
+    k.emit(6 + 3 * n);
+  }
+
+  /** The stored charge: one soul light per stack circling the head while it lasts. */
+  private drawSouls(real: number): void {
+    const d = this.dragon;
+    const want = this.evo === "soul_feeder" && d && d.headPos.visible ? this.charge : 0;
+    this.soulIn = want > 0 ? Math.min(1, this.soulIn + real * 5) : 0;
+    for (let i = 0; i < SOULS_SHOWN; i++) {
+      let s = this.souls[i] ?? null;
+      if (i >= want || !d) {
+        if (s) s.visible = false;
+        continue;
+      }
+      if (!s) {
+        s = this.sprite(this.host.layers.fx, softCircle(), true);
+        if (!s) continue;
+        s.anchor.set(0.5);
+        s.tint = SOUL;
+        this.souls[i] = s;
+      }
+      const a = this.time * 4.2 + (i / want) * Math.PI * 2;
+      const rr = 24 * this.size * (1.4 - 0.4 * this.soulIn);
+      s.visible = true;
+      s.position.set(d.headPos.x + Math.cos(a) * rr, d.headPos.y + Math.sin(a) * rr * 0.6);
+      s.scale.set((0.2 + 0.04 * Math.sin(this.time * 9 + i)) * Math.max(0.8, this.size));
+      s.alpha = this.soulIn * 0.95;
+    }
   }
 
   private bite(x: number, y: number, id: number): void {
@@ -380,7 +458,10 @@ export class DevourerStage extends Stage {
     this.rift.k = this.rift.open ? Math.min(1, this.rift.k + step) : Math.max(0, this.rift.k - step);
     this.exit.k = this.exit.open ? Math.min(1, this.exit.k + step) : Math.max(0, this.exit.k - step);
     const d = this.dragon;
-    if (!d || this.headS < 0) return;
+    if (!d || this.headS < 0) {
+      this.drawSouls(real);
+      return;
+    }
     // The head: on the simulation's curve by its time while the pass runs, then on at its speed.
     if (this.passT >= 0) {
       this.passT += dt;
@@ -435,7 +516,8 @@ export class DevourerStage extends Stage {
     // Soul Feeder: the spine runs with pale soul light from the start, two pulses at once, brighter
     // with every soul fed, so the evolved dragon is told apart before its first kill.
     const souls = this.evo === "soul_feeder" && !this.enhanced;
-    const pulse = this.enhanced ? 0.8 : souls ? Math.min(1, 0.6 + this.feeds * 0.1) : this.feeds > 0 ? Math.min(1, 0.4 + this.feeds * 0.25) : this.gilded ? 0.4 : 0;
+    this.drawSouls(real);
+    const pulse = this.enhanced ? 0.8 : souls ? Math.min(1, 0.7 + this.feeds * 0.1 + this.charge * 0.06) : this.feeds > 0 ? Math.min(1, 0.4 + this.feeds * 0.25) : this.gilded ? 0.4 : 0;
     d.drawLines(this.path, this.headS, this.time, this.enhanced ? GILT : souls ? (this.gilded ? GILT_HOT : SOUL) : CRIMSON, pulse, souls ? 2 : 1);
     // Smoke off its back (and, Master, violet motes off the mane).
     if (!this.compact && dt > 0) {
