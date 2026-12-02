@@ -1023,8 +1023,8 @@ export class MonarchDirector {
           if (open <= 0.01) break;
           const x = pr.sx(this.eyeX);
           const y = this.eyeY();
-          const rx = q(70 * u, 2);
-          const ry = q(30 * u, 1);
+          const rx = q(58 * u, 2);
+          const ry = q(24 * u, 1);
           this.piece(SLOT.eye, false, false).shared(bank, "stormEye", stormEye, rx, ry, ARMY_SLATE, CROWN_GOLD, accent).at(x, y, open, open, 0, open);
           const armsN = this.tier.eyeArms;
           const steps = 48;

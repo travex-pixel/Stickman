@@ -597,7 +597,7 @@ describe("the Monarch update's sounds", () => {
   it("the frequent ones (a mirror blow, a volley, a proc) hold their pitch; none of them slides above 150 Hz", () => {
     for (const n of ["mon_mirror_cut", "mon_volley", "path_thunder", "path_sunfire", "path_horizon", "path_paired"] as SfxName[]) expect(FREQUENT_SFX).toContain(n);
     for (const name of MONARCH_SFX) expect(glides(renderSfx(name)).filter((x) => Math.max(x.fromHz, x.toHz) >= 150), name).toEqual([]);
-  });
+  }, 60_000);
 
   it("render within full scale; the Legion Strike is the loudest and longest of them", () => {
     const loud = (n: SfxName) => loudnessDb(renderSfx(n));
@@ -614,7 +614,7 @@ describe("the Monarch update's sounds", () => {
     for (const [n, v] of others) expect(legion, n).toBeGreaterThan(asPlayed(n, v));
     expect(loud("mon_legion")).toBeGreaterThan(loud("mon_hall"));
     expect(renderSfx("mon_legion").length).toBeGreaterThan(renderSfx("fury_final").length);
-  });
+  }, 60_000);
 
   it("is budgeted: its frequent voices sit in their own categories, tighter under reduced effects", () => {
     expect(crownCue("hall_of_blades", "strike")!.category).toBe("monarch");

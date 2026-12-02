@@ -1,7 +1,6 @@
 import { Container, type Graphics, type GraphicsContext } from "pixi.js";
 import type { RigSpec } from "./Rig";
 import { NO_WHITE } from "./regalia";
-import { darken } from "../colors";
 
 /**
  * A crowned shadow's form (the Monarch Army): the same figure, a little taller, wearing a gold crown

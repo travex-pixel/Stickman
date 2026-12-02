@@ -64,8 +64,8 @@ export function glow(c: GraphicsContext, r: number, color: number, alpha: number
 
 /** The storm's eye over the field (origin at its centre): a slate cloud disc and its gold-lit rim. */
 export function stormEye(c: GraphicsContext, rx: number, ry: number, ink: number, rim: number, light: number): void {
-  c.ellipse(0, 0, rx * 1.25, ry * 1.25).fill({ color: ink, alpha: 0.35 });
-  c.ellipse(0, 0, rx, ry).fill({ color: ink, alpha: 0.72 });
+  c.ellipse(0, 0, rx * 1.25, ry * 1.25).fill({ color: ink, alpha: 0.18 });
+  c.ellipse(0, 0, rx, ry).fill({ color: ink, alpha: 0.45 });
   c.ellipse(0, 0, rx, ry).stroke({ width: 2.4, color: rim, alpha: 0.9 });
   c.ellipse(0, 0, rx * 0.34, ry * 0.34).fill({ color: light, alpha: 0.35 });
   c.ellipse(0, 0, rx * 0.18, ry * 0.18).fill({ color: light, alpha: 0.9 });
