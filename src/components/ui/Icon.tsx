@@ -4,7 +4,7 @@ export type IconName =
   | "sword" | "heart" | "speed" | "crit" | "critdmg" | "shield" | "coin" | "essence" | "core" | "skull" | "menu" | "lock" | "check"
   | "hero" | "summons" | "gear" | "skills" | "rift" | "dodge" | "bolt" | "nova" | "soul" | "fury" | "arc" | "follow" | "aggressive" | "guard"
   | "star" | "book" | "chevron" | "close" | "auto" | "level" | "sparkle" | "helm" | "chest" | "gloves" | "boots" | "relic" | "move" | "regen" | "xp"
-  | "tempest" | "hook" | "pact" | "sigil" | "play";
+  | "tempest" | "hook" | "pact" | "sigil" | "play" | "crown";
 
 const PATHS: Record<IconName, string> = {
   sword: "M14.5 3.5 20.5 9.5 11 19l-2 2-3-3 2-2zM4 20l1.5-1.5M3 15l6 6",
@@ -54,6 +54,7 @@ const PATHS: Record<IconName, string> = {
   // Two nested lozenges: the gilt ornament doubled, for signature skills.
   sigil: "M12 2.5 19.5 12 12 21.5 4.5 12zM12 8l3.2 4L12 16l-3.2-4z",
   play: "M8 5.5v13l10-6.5z",
+  crown: "M4 18h16M5 18 3.5 7.5l5 4L12 4l3.5 7.5 5-4L19 18",
   pact: "M12 3c3 4.5 5.5 7.6 5.5 10.6A5.5 5.5 0 0 1 6.5 13.6C6.5 10.6 9 7.5 12 3zM9 14l2 2 4-4",
 };
 

@@ -153,7 +153,8 @@ function ModeHud() {
   const wave = useHud((s) => s?.wave ?? 0);
   const total = useHud((s) => s?.wavesTotal ?? 0);
   const tyrantScore = useHud((s) => (s?.tyrantScore === null || s?.tyrantScore === undefined ? null : Math.round(s.tyrantScore * 100) / 100));
-  if (mode === "campaign" || mode === "boss" || mode === "hunt") return null;
+  // A boss fight, a Hunt and a Reckoning have the boss bar above and Retreat below instead.
+  if (mode === "campaign" || mode === "boss" || mode === "hunt" || mode === "reckoning") return null;
   const status = timeLeft !== null ? `${Math.floor(timeLeft / 60)}:${String(timeLeft % 60).padStart(2, "0")}` : mode === "endless" ? `Wave ${Math.max(1, wave)}` : total ? `Wave ${Math.max(1, wave)} of ${total}` : "";
   return (
     <div className="pointer-events-auto self-center flex items-center gap-3 rounded-full glass h-11 pl-4 pr-1 max-w-full" data-testid="mode-hud">
@@ -424,7 +425,7 @@ function BottomStack() {
   const modal = useUi((u) => u.modal);
   const gateUp = !!gate && farming && !(modal && isBattlefieldModal(modal.kind));
   // In a boss fight the quest would sit where the boss stands: it waits until the fight is over.
-  const fighting = mode === "boss" || mode === "hunt";
+  const fighting = mode === "boss" || mode === "hunt" || mode === "reckoning";
   const rise = useSheetRise();
   return (
     <motion.div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--panel-overlap)+80px)] z-20 flex flex-col items-start gap-2 px-4" style={{ y: rise }}>
@@ -589,14 +590,15 @@ function Retreat() {
     const t = setTimeout(() => setArmed(false), 3000);
     return () => clearTimeout(t);
   }, [armed]);
-  if (mode !== "boss" && mode !== "hunt") return null;
+  if (mode !== "boss" && mode !== "hunt" && mode !== "reckoning") return null;
+  const reckoning = mode === "reckoning";
   return (
     <button
       className={cn("press pointer-events-auto flex h-11 items-center rounded-full glass-flat px-4 t-label", armed ? "text-threat" : "text-t2")}
       onClick={() => (armed ? c.returnToCampaign() : setArmed(true))}
       data-testid="mode-leave"
       data-armed={armed}
-      aria-label={armed ? "Tap again to retreat; the boss keeps waiting" : "Retreat to farming; the boss keeps waiting"}
+      aria-label={reckoning ? (armed ? "Tap again to leave; the Reckoning costs nothing" : "Leave the Reckoning; it costs nothing") : armed ? "Tap again to retreat; the boss keeps waiting" : "Retreat to farming; the boss keeps waiting"}
     >
       {armed ? "Tap again to retreat" : "Retreat"}
     </button>

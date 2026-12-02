@@ -4,6 +4,10 @@ import { useEffect, useState } from "react";
 import { useUi } from "@/hooks/useGame";
 import type { Modal } from "@/game/GameController";
 import { AscendSheet } from "./AscendSheet";
+import { AwakeningSheet } from "./AwakeningSheet";
+import { CrownSheet } from "./CrownSheet";
+import { ReckoningReadySheet } from "./ReckoningReadySheet";
+import { ReckoningSheet } from "./ReckoningSheet";
 import { BossDefeatSheet } from "./BossDefeatSheet";
 import { BossReadySheet } from "./BossReadySheet";
 import { BossVictoryMoment } from "./BossVictoryMoment";
@@ -85,6 +89,14 @@ function Route({ modal, open }: { modal: Modal; open: boolean }) {
       return <PowerSheet open={open} />;
     case "hunt_pick":
       return <HuntSheet open={open} />;
+    case "reckoning_pick":
+      return <ReckoningSheet open={open} />;
+    case "reckoning_ready":
+      return <ReckoningReadySheet modal={modal} open={open} />;
+    case "crown":
+      return <CrownSheet modal={modal} open={open} />;
+    case "awakening":
+      return <AwakeningSheet open={open} />;
     case "rank_up":
       return <RankUpMoment modal={modal} open={open} />;
     case "technique":

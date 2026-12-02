@@ -16,11 +16,32 @@ import type { Profile } from "@/game/progression/profile";
 import { cn } from "@/lib/cn";
 import { useShortScreen } from "@/hooks/useShortScreen";
 import { claimableObjectives } from "@/game/progression/objectives";
+import { reckoningViews } from "@/game/progression/monarch";
+import { bestEverStage } from "@/game/progression/signatures";
+import { SOVEREIGN_START } from "@/game/data/sovereigns";
 
-const MODE_ICON: Record<Exclude<ModeId, "campaign">, IconName> = { boss: "skull", hunt: "skull", vault: "coin", rift: "summons", crypt: "relic", endless: "level", trial: "star", tyrant: "skull", reckoning: "sigil" };
+const MODE_ICON: Record<Exclude<ModeId, "campaign">, IconName> = { boss: "skull", hunt: "skull", vault: "coin", rift: "summons", crypt: "relic", endless: "level", trial: "star", tyrant: "skull", reckoning: "crown" };
 type ListedMode = Exclude<ModeId, "campaign" | "boss">;
-const MODES_ORDER: ListedMode[] = ["tyrant", "trial", "hunt", "vault", "rift", "crypt", "endless"];
-const BOSS_MODES: ListedMode[] = ["tyrant", "trial", "hunt"];
+const MODES_ORDER: ListedMode[] = ["reckoning", "tyrant", "trial", "hunt", "vault", "rift", "crypt", "endless"];
+const BOSS_MODES: ListedMode[] = ["reckoning", "tyrant", "trial", "hunt"];
+
+/** Reckonings are listed from the Sovereigns' ground (or once one is bound): before, they are not news. */
+function listed(m: ListedMode, p: Profile): boolean {
+  return m !== "reckoning" || bestEverStage(p) >= SOVEREIGN_START || reckoningViews(p).some((v) => v.bound);
+}
+
+/** A Reckoning that can be fought now (a first clear, or a key for a repeat). */
+function reckoningReady(p: Profile): boolean {
+  return reckoningViews(p).some((v) => v.tiers.some((t) => t.open.ok));
+}
+
+/** Each row's tap: a list for the modes fought by choice of boss, the mode itself otherwise. */
+function openMode(c: ReturnType<typeof useController>, m: ListedMode, ok: boolean): void {
+  if (m === "reckoning") c.openReckonings();
+  else if (m === "hunt" && ok) c.openHunts();
+  else if (m === "tyrant" && ok) c.openTyrant();
+  else c.startMode(m);
+}
 const RUN_MODES: ListedMode[] = ["vault", "rift", "crypt", "endless"];
 type ShortView = "stages" | "bosses" | "runs";
 
@@ -150,6 +171,11 @@ function modeCopy(m: ListedMode, avail: { ok: boolean; reason?: string }, profil
     return { title, sub: `${ENEMIES[week.bossId]?.name ?? "Tyrant"} · ${thisWeek ? profile.tyrant.claimed : 0}/${TYRANT_TIERS.length}${best > 0 ? ` · ${fmtBars(best)}` : ""}` };
   }
   if (m === "hunt") return { title, sub: "Rematch a fallen boss" };
+  if (m === "reckoning") {
+    const views = reckoningViews(profile);
+    const firsts = views.filter((v) => v.bound && v.tiers.some((t) => !t.cleared && t.open.ok)).length;
+    return { title, sub: `${profile.player.crowns} Crowns · ${firsts ? `${firsts} first clear${firsts === 1 ? "" : "s"} open` : `${views.filter((v) => v.bound).length} of 3 Sovereigns bound`}` };
+  }
   if (m === "trial") return { title, sub: "Your breakthrough awaits" };
   if (m === "endless" && profile.modes.endlessBest > 0) return { title, sub: `Best: wave ${profile.modes.endlessBest}` };
   if (m === "crypt") return { title, sub: `Today: ${SLOT_LABEL[cryptSlot()]} relics` };
@@ -160,12 +186,12 @@ function modeCopy(m: ListedMode, avail: { ok: boolean; reason?: string }, profil
 function ModeGrid({ modes, cols, sortAvailable = false }: { modes: ListedMode[]; cols: 1 | 2; sortAvailable?: boolean }) {
   const c = useController();
   const profile = useProfileRef();
-  const listed = modes.map((m) => ({ m, avail: c.modeAvailability(m) }));
+  const rows = modes.filter((m) => listed(m, profile)).map((m) => ({ m, avail: c.modeAvailability(m) }));
   // What can be played now comes first; locked modes follow with their unlock rule.
-  if (sortAvailable) listed.sort((a, b) => Number(b.avail.ok) - Number(a.avail.ok));
+  if (sortAvailable) rows.sort((a, b) => Number(b.avail.ok) - Number(a.avail.ok));
   return (
     <div className={cn("grid flex-1 min-h-0 -mx-4 shadow-[inset_0_1px_0_var(--line)]", cols === 2 ? "grid-cols-2" : "grid-cols-1")} style={{ gridAutoRows: "minmax(0, 1fr)" }}>
-      {listed.map(({ m, avail }, i) => {
+      {rows.map(({ m, avail }, i) => {
         const keys = isKeyedMode(m) ? profile.modes.keys[m] : null;
         const { title, sub } = modeCopy(m, avail, profile);
         return (
@@ -175,11 +201,11 @@ function ModeGrid({ modes, cols, sortAvailable = false }: { modes: ListedMode[];
               "press-fill relative flex min-h-0 min-w-0 items-center gap-3 px-4 text-left shadow-[inset_0_-1px_0_var(--line)]",
               cols === 2 && i % 2 === 0 && "after:absolute after:right-0 after:top-0 after:bottom-0 after:w-px after:bg-[var(--line)] after:content-['']",
             )}
-            onClick={() => (m === "hunt" && avail.ok ? c.openHunts() : m === "tyrant" && avail.ok ? c.openTyrant() : c.startMode(m))}
+            onClick={() => openMode(c, m, avail.ok)}
             data-testid={`mode-${m}`}
             aria-label={`${title}${avail.ok ? "" : `, ${avail.reason}`}`}
           >
-            <Icon name={avail.ok ? MODE_ICON[m] : "lock"} size={18} className={cn("shrink-0", avail.ok ? (m === "tyrant" ? "text-threat" : m === "trial" ? "text-gold" : "text-t2") : "text-t3")} />
+            <Icon name={avail.ok ? MODE_ICON[m] : "lock"} size={18} className={cn("shrink-0", avail.ok ? (m === "tyrant" ? "text-threat" : m === "trial" ? "text-gold" : m === "reckoning" ? "text-legendary" : "text-t2") : "text-t3")} />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className={cn("t-label truncate", avail.ok ? "text-t1" : "text-t2")}>{title}</span>
               <span className="t-caption text-t3 truncate">{sub}</span>
@@ -198,23 +224,25 @@ function ModeGrid({ modes, cols, sortAvailable = false }: { modes: ListedMode[];
 function ModeRows() {
   const c = useController();
   const profile = useProfileRef();
-  const listed = MODES_ORDER.map((m) => ({ m, avail: c.modeAvailability(m) })).sort((a, b) => Number(b.avail.ok) - Number(a.avail.ok));
+  const rows = MODES_ORDER.filter((m) => listed(m, profile))
+    .map((m) => ({ m, avail: c.modeAvailability(m) }))
+    .sort((a, b) => Number(b.avail.ok) - Number(a.avail.ok));
   return (
     <div className="-mx-4 min-h-0 flex-1 overflow-y-auto overscroll-contain shadow-[inset_0_1px_0_var(--line)]" style={{ touchAction: "pan-y" }} data-scroll>
-      {listed.map(({ m, avail }) => {
+      {rows.map(({ m, avail }) => {
         const keys = isKeyedMode(m) ? profile.modes.keys[m] : null;
         const { title, sub } = modeCopy(m, avail, profile);
-        // Ready: playable now with a try left (or a trial waiting).
-        const ready = avail.ok && (keys === null ? m === "trial" : keys > 0);
+        // Ready: playable now with a try left (or a trial waiting; a Reckoning's first clear needs no key).
+        const ready = avail.ok && (m === "reckoning" ? reckoningReady(profile) : keys === null ? m === "trial" : keys > 0);
         return (
           <button
             key={m}
             className="press-fill flex min-h-[52px] w-full items-center gap-3 px-4 py-2 text-left shadow-[inset_0_-1px_0_var(--line)]"
-            onClick={() => (m === "hunt" && avail.ok ? c.openHunts() : m === "tyrant" && avail.ok ? c.openTyrant() : c.startMode(m))}
+            onClick={() => openMode(c, m, avail.ok)}
             data-testid={`mode-${m}`}
             aria-label={`${title}${avail.ok ? "" : `, ${avail.reason}`}`}
           >
-            <Icon name={avail.ok ? MODE_ICON[m] : "lock"} size={18} className={cn("shrink-0", avail.ok ? (m === "tyrant" ? "text-threat" : m === "trial" ? "text-gold" : "text-t2") : "text-t3")} />
+            <Icon name={avail.ok ? MODE_ICON[m] : "lock"} size={18} className={cn("shrink-0", avail.ok ? (m === "tyrant" ? "text-threat" : m === "trial" ? "text-gold" : m === "reckoning" ? "text-legendary" : "text-t2") : "text-t3")} />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className={cn("t-body flex items-center gap-2", avail.ok ? "text-t1" : "text-t2")}>
                 {title}

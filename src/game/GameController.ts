@@ -62,10 +62,10 @@ import { REDUCED_FADE, REVEAL_LENGTH, oathRate, selectReveal, type AriseCue, typ
 import { WEAPON_PATHS } from "./progression/weaponPaths";
 import { retireTip, takeTip, tipOpen, WEAPON_PATH_DOT } from "./progression/tips";
 import { weaponPathWaiting } from "./progression/milestones";
-import { awakenPath as awakenPathRule, canStartReckoning, crownShadow as crownShadowRule } from "./progression/monarch";
-import { RECKONING_TIER_DEFS, type ReckoningTier } from "./data/monarch";
+import { awakenPath as awakenPathRule, awakeningDef, awakeningRank, canStartReckoning, crownShadow as crownShadowRule } from "./progression/monarch";
+import { RECKONING_TIER_DEFS, crownAbilityFor, type CrownableId, type ReckoningTier } from "./data/monarch";
 import { RECKONING_STAGE, type ReckoningSpec } from "./bosses/reckoning";
-import type { SovereignId } from "./data/sovereigns";
+import { SOVEREIGNS, SOVEREIGN_IDS, isSovereign, type SovereignId } from "./data/sovereigns";
 import { describeReward, verifyCode } from "./economy/codes";
 import { generateItem } from "./economy/loot";
 import { ABILITIES } from "./data/abilities";
@@ -109,6 +109,14 @@ export type Modal =
   | { kind: "boss_ready"; stage: number; tips?: string[] }
   | { kind: "boss_victory"; stage: number; defId: string; gold: number; xp: number; cores: number; items: EquipmentItem[]; nextStage: number; unlocks: string[]; seconds: number; firstWin: boolean; orbId?: number; hunt?: boolean }
   | { kind: "hunt_pick" }
+  /** The Reckonings: each Sovereign, bound or not, and its three tiers. */
+  | { kind: "reckoning_pick" }
+  /** One Reckoning's card: its mechanics, what it pays, the key, and FIGHT (the only way one starts). */
+  | { kind: "reckoning_ready"; sovereign: SovereignId; tier: ReckoningTier }
+  /** A legendary shadow's crown: its crowned rule now and next, the cost, and a hold to crown. */
+  | { kind: "crown"; instanceId: string }
+  /** The chosen weapon path's awakening: its rule now and next, the pairing, the cost, a hold. */
+  | { kind: "awakening" }
   | { kind: "tyrant" }
   | { kind: "boss_defeat"; stage: number; defId: string; bossHpLeft: number; bossPhase: number; seconds: number; casts: number; dodges: number; perfect: number; summonsLost: number; farmStage: number; tips: ReadinessTip[] }
   | { kind: "offline"; summary: OfflineSummary; levels: number }
@@ -202,6 +210,20 @@ const REVEAL_CALM = 3;
 
 /** Cards that would interrupt a fight: they wait in the queue until the warrior is farming. */
 const DEFERRED_IN_FIGHT = new Set<Modal["kind"]>(["technique", "perk_choice"]);
+
+const ROMAN = ["", "I", "II", "III", "IV", "V"];
+
+/**
+ * The line for a boss's second phase. A Sovereign (at its gate or in a Reckoning) names itself and
+ * the mechanic its second phase adds; a Warden remembers its oath.
+ */
+export function phaseTwoLine(defId: string | undefined): string {
+  if (defId && isSovereign(defId)) {
+    const late = SOVEREIGNS[defId].mechanics.find((m) => m.late);
+    return `${ENEMIES[defId]?.name ?? "The Sovereign"} rises again. Phase two${late ? `: ${late.name}` : ""}.`;
+  }
+  return "The Warden remembers its oath. Phase two.";
+}
 
 export class GameController {
   readonly profileStore = new Store<ProfileWrap>({ profile: createDefaultProfile(), v: 0 });
@@ -528,8 +550,9 @@ export class GameController {
   modeAvailability(mode: ModeId): { ok: boolean; reason?: string } {
     const p = this.profile;
     const def = MODES[mode];
-    // A Reckoning needs a chosen Sovereign and tier: it starts through startReckoning only.
-    if (mode === "reckoning") return { ok: false, reason: "Choose a Sovereign to reckon with" };
+    // A Reckoning needs a bound Sovereign; its list (openReckonings) says which tiers are open, and
+    // each starts only from its own card's FIGHT (startReckoning).
+    if (mode === "reckoning") return SOVEREIGN_IDS.some((id) => p.summons.collection.some((s) => s.defId === id)) ? { ok: true } : { ok: false, reason: "Bind a Sovereign first" };
     if (mode === "trial") {
       const step = nextRankStep(p);
       if (!step) return { ok: false, reason: "S rank reached" };
@@ -550,9 +573,10 @@ export class GameController {
       this.toast("Your warrior is regrouping", "warn");
       return false;
     }
-    if (mode === "hunt") {
-      // A hunt needs a chosen boss: show the list instead.
-      if (this.modeAvailability(mode).ok) this.openHunts();
+    if (mode === "hunt" || mode === "reckoning") {
+      // A hunt needs a chosen boss, a Reckoning a Sovereign and a tier: show the list instead.
+      if (mode === "reckoning") this.openReckonings();
+      else if (this.modeAvailability(mode).ok) this.openHunts();
       else this.toast(this.modeAvailability(mode).reason ?? "Locked", "warn");
       return false;
     }
@@ -804,7 +828,7 @@ export class GameController {
           // The renderer's entrance owns the camera and the impact beat (render/cinematics/boss.ts).
           break;
         case "boss_phase":
-          this.toast(this.world?.mode === "tyrant" ? "The Tyrant rages. Phase two." : "The Warden remembers its oath. Phase two.", "warn", 2);
+          this.toast(this.world?.mode === "tyrant" ? "The Tyrant rages. Phase two." : phaseTwoLine(this.world?.boss?.defId), "warn", 2);
           break;
         case "tyrant_break":
           this.renderer?.flash(0xe9c97a, 0.35);
@@ -1354,6 +1378,32 @@ export class GameController {
     this.userGesture();
     this.refreshKeys();
     this.uiStore.update((u) => ({ ...u, modal: { kind: "hunt_pick" } }));
+  }
+
+  /** The Reckonings: each Sovereign and its tiers. A Reckoning starts only from its card's FIGHT. */
+  openReckonings(): void {
+    this.userGesture();
+    this.refreshKeys();
+    this.uiStore.update((u) => ({ ...u, modal: { kind: "reckoning_pick" } }));
+  }
+
+  /** One Reckoning's card (from the list): its mechanics, its reward, the key, and FIGHT. */
+  openReckoning(sovereign: SovereignId, tier: ReckoningTier): void {
+    this.userGesture();
+    this.refreshKeys();
+    this.uiStore.update((u) => ({ ...u, modal: { kind: "reckoning_ready", sovereign, tier } }));
+  }
+
+  /** A legendary shadow's crown card. */
+  openCrown(instanceId: string): void {
+    this.userGesture();
+    this.uiStore.update((u) => ({ ...u, modal: { kind: "crown", instanceId } }));
+  }
+
+  /** The chosen path's awakening card. */
+  openAwakening(): void {
+    this.userGesture();
+    this.uiStore.update((u) => ({ ...u, modal: { kind: "awakening" } }));
   }
 
   /** The Rift Tyrant sheet: this week's boss, its twist, the tiers and the tries left. */
@@ -2295,16 +2345,18 @@ export class GameController {
     const p = this.profile;
     const can = canStartReckoning(p, sovereign, tier);
     const world = this.world;
-    if (!can.ok || !world?.farming || world.player.dead || this.pending) {
+    // From farming, or from a Reckoning's own result card (Again, Next tier): a player's tap either way.
+    const fromResult = world?.mode === "reckoning" && (world.phase === "victory" || world.phase === "defeat");
+    if (!can.ok || !world || (!fromResult && (!world.farming || world.player.dead)) || this.pending) {
       this.sfx("error", { volume: 0.4 });
-      this.toast(!can.ok ? can.reason : "Your warrior is regrouping", "warn");
+      this.toast(!can.ok ? can.reason : world && !world.farming && !world.player.dead ? "Finish this fight first" : "Your warrior is regrouping", "warn");
       return false;
     }
     // A first clear pays its reward; a cleared tier pays the repeat reward and spends a key on the win.
     const def = RECKONING_TIER_DEFS[tier];
     const first = tier > p.modes.reckoning[sovereign].cleared;
     this.nextReckoning = { sovereign, tier, crowns: first ? def.firstClearCrowns : def.repeatCrowns };
-    this.challengeFrom = world.stage;
+    if (!fromResult) this.challengeFrom = world.stage;
     this.closeModal();
     this.commit();
     this.startRun(RECKONING_STAGE[sovereign], "reckoning");
@@ -2367,7 +2419,12 @@ export class GameController {
       this.sfx("error", { volume: 0.3 });
       return false;
     }
+    // A short moment of its own (the battlefield's crowned form is the renderer's).
+    const inst = this.profile.summons.collection.find((x) => x.instanceId === instanceId);
+    const crown = inst?.crown ?? 0;
+    if (inst) this.toast(crown === 1 ? `${summonDef(inst.defId).name} is crowned: ${crownAbilityFor(inst.defId as CrownableId).name}` : `${summonDef(inst.defId).name}: crown ${ROMAN[crown] ?? crown}`, "gold", 2);
     this.sfx("summon_claim", { volume: 0.7 });
+    this.sfx("level_up", { volume: 0.8, rate: 0.9 });
     this.refreshLoadout();
     this.afterProgression();
     this.commit();
@@ -2380,7 +2437,11 @@ export class GameController {
       this.sfx("error", { volume: 0.3 });
       return false;
     }
+    const rank = awakeningRank(this.profile);
+    const def = awakeningDef(this.profile);
+    if (def) this.toast(rank === 1 ? `${def.name}: ${def.ruleName}` : `${def.ruleName}: rank ${ROMAN[rank] ?? rank}`, "gold", 2);
     this.sfx("summon_claim", { volume: 0.7 });
+    this.sfx("level_up", { volume: 0.8, rate: 1.05 });
     this.refreshLoadout();
     this.afterProgression();
     this.commit();

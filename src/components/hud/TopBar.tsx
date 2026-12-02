@@ -4,7 +4,9 @@ import { useEffect, useRef } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { Currency } from "@/components/ui/Currency";
 import { Ticker } from "@/components/ui/Ticker";
-import { useController, useHud, useProfile } from "@/hooks/useGame";
+import { useController, useHud, useProfile, useUi } from "@/hooks/useGame";
+
+const ROMAN = ["", "I", "II", "III"];
 import { replayClass } from "@/hooks/useShake";
 import { xpForLevel } from "@/game/progression/xp";
 import { cn } from "@/lib/cn";
@@ -19,12 +21,19 @@ export function TopBar() {
   const gold = useProfile((p) => p.player.gold);
   const essence = useProfile((p) => p.player.essence);
   const cores = useProfile((p) => p.player.riftCores);
+  const crowns = useProfile((p) => p.player.crowns);
+  // Crowns show once there are any, or while a Reckoning (its list, its card, the fight) is open.
+  const reckoningOpen = useUi((u) => u.modal?.kind === "reckoning_pick" || u.modal?.kind === "reckoning_ready" || (u.modal?.kind === "mode_result" && u.modal.mode === "reckoning"));
   const bestStage = useProfile((p) => p.progress.bestStage);
   const speed = useProfile((p) => p.settings.battleSpeed);
   const stage = useHud((s) => s?.stage ?? 1);
   const wave = useHud((s) => s?.wave ?? 0);
   const mode = useHud((s) => s?.mode ?? "campaign");
   const lessonsDone = useProfile((p) => p.tutorial.finished);
+  // Under 360px there is room for two currencies: Crowns take essence's place while a Reckoning is open.
+  const reckoningContext = reckoningOpen || mode === "reckoning";
+  const showCrowns = crowns > 0 || reckoningContext;
+  const tier = mode === "reckoning" ? (c.world?.reckoning?.tier ?? 1) : 0;
   const speedUnlocked = bestStage >= 3 || lessonsDone;
   // "Drowned Hollow", not "The Drowned Hollow": the bar has room for the name, not the article.
   return (
@@ -36,10 +45,15 @@ export function TopBar() {
         </span>
         <XpLine level={level} />
       </div>
-      <div className="flex-1 min-w-0 flex flex-col items-center justify-center" aria-label={mode === "boss" ? `Boss fight, stage ${stage}` : `Stage ${stage}, wave ${wave}`}>
+      <div className="flex-1 min-w-0 flex flex-col items-center justify-center" aria-label={mode === "boss" ? `Boss fight, stage ${stage}` : mode === "reckoning" ? `Reckoning ${ROMAN[tier]}` : `Stage ${stage}, wave ${wave}`}>
         <div className="flex items-baseline gap-1.5 min-w-0 max-w-full leading-[20px]" data-testid="stage-label">
           {mode === "boss" ? (
             <span className="font-serif text-[20px] leading-[20px] text-[#e58a92]">Boss {stage}</span>
+          ) : mode === "reckoning" ? (
+            <span className="font-serif text-[20px] leading-[20px] text-[#e58a92] truncate" data-testid="reckoning-label">
+              <span className="hidden min-[400px]:inline">Reckoning </span>
+              {ROMAN[tier]}
+            </span>
           ) : (
             <>
               {/* No region name here: it never fit beside the currencies. Banners and the Rift panel name it. */}
@@ -48,7 +62,7 @@ export function TopBar() {
             </>
           )}
         </div>
-        {mode !== "boss" && (
+        {mode !== "boss" && mode !== "reckoning" && (
           <div className="flex gap-1 mt-1" aria-hidden="true">
             {[1, 2, 3].map((w) => (
               <span key={w} className={cn("h-[2px] w-[10px] min-[360px]:w-[14px] rounded-full transition-colors duration-200", wave >= w ? "bg-t1" : "bg-[var(--line-2)]")} />
@@ -58,7 +72,14 @@ export function TopBar() {
       </div>
       <div className="flex items-center gap-3 shrink-0">
         <Currency kind="gold" value={gold} testId="gold" />
-        <Currency kind="essence" value={essence} testId="essence" />
+        <span className={cn(showCrowns && reckoningContext ? "hidden min-[360px]:flex" : "flex")}>
+          <Currency kind="essence" value={essence} testId="essence" />
+        </span>
+        {showCrowns && (
+          <span className={cn(reckoningContext ? "flex" : "hidden min-[360px]:flex")}>
+            <Currency kind="crown" value={crowns} testId="crowns" />
+          </span>
+        )}
         {cores > 0 && (
           <span className="hidden min-[420px]:flex">
             <Currency kind="core" value={cores} testId="cores" />
