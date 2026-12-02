@@ -1790,6 +1790,7 @@ export class GameController {
   private autoBindTally = { bound: 0, refused: 0, essence: 0, shards: 0 };
   private autoBindSaidAt = -Infinity;
   private autoBindTallyFrom = 0;
+  private autoBindRetryAt = 0;
 
   private autoBindStep(dt: number): void {
     const world = this.world;
@@ -1860,15 +1861,25 @@ export class GameController {
     this.commitSoon();
   }
 
-  /** The summary line: at most one every AUTO_BIND_SUMMARY seconds (`now`: whatever is waiting). */
+  /**
+   * The summary line: at most one every AUTO_BIND_SUMMARY seconds (`now`: whatever is waiting). It is
+   * low-weight news, which the event pill drops while another line holds the spot (a fall, an
+   * objective, a skill's moment); the tally is kept until the line is actually shown, so no bind goes
+   * unsaid. A refused try is made again a little later, not every frame.
+   */
   private sayAutoBind(now: boolean): void {
     const t = this.autoBindTally;
     if (t.bound + t.refused === 0) return;
     if (!now && (this.autoBindClock - this.autoBindSaidAt < GameController.AUTO_BIND_SUMMARY || this.autoBindClock - this.autoBindTallyFrom < GameController.AUTO_BIND_GATHER)) return;
-    this.autoBindSaidAt = this.autoBindClock;
+    const at = performance.now();
+    if (at < this.autoBindRetryAt) return;
     const what = [t.bound ? `${t.bound} bound` : "", t.refused ? `${t.refused} refused` : ""].filter(Boolean).join(", ");
     const gain = [t.essence ? `+${fmt(t.essence)} essence` : "", t.shards ? `+${t.shards} shard${t.shards === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
-    this.toast(`Auto-bind: ${what}${gain ? ` · ${gain}` : ""}`, "essence", true);
+    if (!this.toast(`Auto-bind: ${what}${gain ? ` · ${gain}` : ""}`, "essence", true)) {
+      this.autoBindRetryAt = at + 500;
+      return;
+    }
+    this.autoBindSaidAt = this.autoBindClock;
     this.autoBindTally = { bound: 0, refused: 0, essence: 0, shards: 0 };
   }
 
@@ -2944,12 +2955,15 @@ export class GameController {
     return tips;
   }
 
-  toast(text: string, tone: Toast["tone"] = "info", weight: boolean | PillPriority = 1): void {
+  /** Raise a line in the event pill. Returns whether it is on screen now (low-weight news can be dropped). */
+  toast(text: string, tone: Toast["tone"] = "info", weight: boolean | PillPriority = 1): boolean {
     const now = performance.now();
     let priority: PillPriority = weight === true ? 0 : weight === false ? 1 : weight;
     // An answer to the player's own press is never made to wait.
     if (now - this.lastGestureAt < 30) priority = 2;
-    if (this.pill.push(text, tone, priority, now, this.pillContext())) this.syncPill();
+    if (!this.pill.push(text, tone, priority, now, this.pillContext())) return false;
+    this.syncPill();
+    return true;
   }
 
   private pillContext(): PillContext {

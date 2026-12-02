@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { FIXED_DT, type World } from "@/game/engine/World";
 import { createDefaultProfile, type Profile } from "@/game/progression/profile";
 import { applyOfflineProgress } from "@/game/progression/offline";
@@ -19,7 +19,7 @@ type Ctl = {
   closeModal(): void;
   acceptAutoBind(): void;
   processEvents(e: unknown[]): void;
-  toast(text: string, tone?: string, weight?: unknown): void;
+  toast(text: string, tone?: string, weight?: unknown): boolean;
   uiStore: { get(): { modal: Modal; autoBindOffer: boolean } };
   modalQueue: Modal[];
 };
@@ -48,8 +48,10 @@ async function controller(stage = 12): Promise<{ c: Ctl; said: string[] }> {
   const said: string[] = [];
   const toast = c.toast.bind(c);
   c.toast = (text: string, tone?: string, weight?: unknown) => {
-    said.push(text);
-    toast(text, tone, weight);
+    // What reached the screen (low-weight news can be dropped while another line holds the spot).
+    const shown = toast(text, tone, weight);
+    if (shown) said.push(text);
+    return shown;
   };
   return { c, said };
 }
@@ -62,8 +64,19 @@ function orb(c: Ctl, summonId: string, opts: { elite?: boolean; isBoss?: boolean
   c.processEvents([{ type: "essence_available", orbId: id, summonId, pos: { x: 400, y: 300 }, isBoss: !!opts.isBoss }]);
   return id;
 }
+// The event pill keeps real time (a line's life, a refused summary's retry): here the clock runs with
+// the steps, and the pill is ticked as the frame loop ticks it, so what is said is what reaches the screen.
+let clock = 1_000_000;
+const now = vi.spyOn(performance, "now").mockImplementation(() => clock);
+afterAll(() => now.mockRestore());
+type PillHost = { pill: { tick(now: number, ctx: unknown): boolean }; pillContext(): unknown; syncPill(): void };
 const run = (c: Ctl, seconds: number) => {
-  for (let i = 0; i < seconds / FIXED_DT; i++) c.simulate(FIXED_DT);
+  const h = c as unknown as PillHost;
+  for (let i = 0; i < seconds / FIXED_DT; i++) {
+    clock += FIXED_DT * 1000;
+    c.simulate(FIXED_DT);
+    if (h.pill.tick(clock, h.pillContext())) h.syncPill();
+  }
 };
 const shards = (c: Ctl, defId: string) => c.profile.summons.collection.find((s) => s.defId === defId)!.shards;
 
@@ -83,8 +96,9 @@ describe("auto-bind", () => {
     const sayTimes: number[] = [];
     const toast = c.toast.bind(c);
     c.toast = (text: string, tone?: string, weight?: unknown) => {
-      if (text.startsWith("Auto-bind:")) sayTimes.push((c as unknown as { autoBindClock: number }).autoBindClock);
-      toast(text, tone, weight);
+      const shown = toast(text, tone, weight);
+      if (shown && text.startsWith("Auto-bind:")) sayTimes.push((c as unknown as { autoBindClock: number }).autoBindClock);
+      return shown;
     };
     const before = shards(c, "gravewalker");
     const essence = c.profile.player.essence;
@@ -98,10 +112,12 @@ describe("auto-bind", () => {
     expect(c.world.orbs.filter((o) => !o.claimed)).toHaveLength(0);
     // Quiet: no reveal, no card; one summary line for the four.
     expect(c.uiStore.get().modal).toBeNull();
-    run(c, 5);
+    // Said once the pill is free (the farm's own news goes first; the summary is low-weight).
+    const burst = /^Auto-bind: [4-9] bound · \+\d+ essence, \+[4-9] shards$/;
+    for (let s = 0; s < 30 && !said.some((l) => burst.test(l)); s++) run(c, 1);
     const lines = said.filter((t) => t.startsWith("Auto-bind:"));
     // (The live farm's own elites may leave essences of sworn species too: they bind the same way.)
-    expect(lines.some((l) => /^Auto-bind: [4-9] bound · \+\d+ essence, \+[4-9] shards$/.test(l)), `a burst is one line: ${lines.join(" | ")}`).toBe(true);
+    expect(lines.some((l) => burst.test(l)), `a burst is one line: ${lines.join(" | ")}`).toBe(true);
     // More, soon after: lines never come closer than the summary's four seconds.
     for (let k = 0; k < 6; k++) {
       orb(c, "gravewalker");
@@ -113,6 +129,27 @@ describe("auto-bind", () => {
     for (let i = 1; i < times.length; i++) expect(times[i]! - times[i - 1]!, "at most one line every four seconds").toBeGreaterThanOrEqual(4 - 1e-6);
   });
 
+  it("a summary the pill cannot show yet (another line holds it) waits and is said whole, never lost", async () => {
+    const { c, said } = await controller();
+    c.profile.settings.autoBind = true;
+    c.rng = { next: () => 0 };
+    // Another line holds the spot for a while (as a fall's or an objective's would): news at weight 1.
+    c.toast("Something else happened", "info", 1);
+    const held = c as unknown as { pill: { shown: { until: number } | null } };
+    held.pill.shown!.until = clock + 60_000;
+    for (let k = 0; k < 3; k++) orb(c, "gravewalker");
+    run(c, 6);
+    expect(c.profile.summons.totalAttempts).toBeGreaterThanOrEqual(3);
+    expect(said.some((t) => t.startsWith("Auto-bind:")), "nothing said while the spot is held").toBe(false);
+    // The spot frees: the news that queued behind the held line has its turn first (the summary is
+    // low-weight), then the waiting tally is said in one line, with every bind in it.
+    held.pill.shown = null;
+    for (let s = 0; s < 60 && !said.some((t) => t.startsWith("Auto-bind:")); s++) run(c, 1);
+    const lines = said.filter((t) => t.startsWith("Auto-bind:"));
+    expect(lines.length).toBeGreaterThanOrEqual(1);
+    expect(lines[0]).toMatch(/^Auto-bind: [3-9] bound/);
+  });
+
   it("is never a free success: a roll above the chance is refused, with a tap's pity and essence", async () => {
     const { c, said } = await controller();
     c.profile.settings.autoBind = true;
@@ -122,8 +159,10 @@ describe("auto-bind", () => {
     expect(c.world.peekOrb(id)).toBeUndefined();
     expect(c.profile.summons.collection.find((s) => s.defId === "gravewalker")!.shards).toBe(0);
     expect(c.profile.summons.pity.gravewalker).toBe(1);
-    run(c, 5);
-    expect(said.some((t) => t.startsWith("Auto-bind:") && t.includes("1 refused"))).toBe(true);
+    // (The farm's own news, an achievement's line, may hold the spot a few seconds first.)
+    const refused = (t: string) => t.startsWith("Auto-bind:") && t.includes("1 refused");
+    for (let s = 0; s < 30 && !said.some(refused); s++) run(c, 1);
+    expect(said.some(refused)).toBe(true);
   });
 
   it("a species' first bind keeps its full scene", async () => {
