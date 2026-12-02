@@ -788,6 +788,78 @@ export class DamageNumbers {
       const fade = k > 0.6 ? 1 - easeOutCubic((k - 0.6) / 0.4) : 1;
       n.holder.alpha = this.quiet > 0 && !n.own && (n.style === "normal" || n.style === "crit") ? fade * (1 - this.quiet) : fade;
     }
+    this.separate();
+  }
+
+  /** Live figures this frame (reused), and the figures shown elsewhere they keep clear of. */
+  private readonly sepList: Num[] = [];
+  private readonly obstacles: { x: number; y: number; hw: number; hh: number }[] = [];
+  private obstacleCount = 0;
+
+  /**
+   * Figures shown outside the pool this frame (the prismatic ones, base px: centre and half size).
+   * The pool's figures keep clear of them.
+   */
+  setObstacles(boxes: readonly { x: number; y: number; hw: number; hh: number }[], count: number): void {
+    for (let i = 0; i < count; i++) {
+      const b = boxes[i]!;
+      const o = (this.obstacles[i] ??= { x: 0, y: 0, hw: 0, hh: 0 });
+      o.x = b.x;
+      o.y = b.y;
+      o.hw = b.hw;
+      o.hh = b.hh;
+    }
+    this.obstacleCount = count;
+  }
+
+  /**
+   * No figure over another: kept inside the view, several figures pressed toward one edge would
+   * pile up. The older keep their place; a newer one that overlaps a figure (or a prismatic one)
+   * moves just below it, or above when the view's foot stops it, and is kept in view again.
+   */
+  private separate(): void {
+    const list = this.sepList;
+    list.length = 0;
+    for (const n of this.pool) if (n.active && n.style !== "label" && n.style !== "word") list.push(n);
+    if (list.length + this.obstacleCount < 2) return;
+    list.sort((a, b) => b.age - a.age);
+    const gap = 2 / this.zoom;
+    for (let i = 0; i < list.length; i++) {
+      const n = list[i]!;
+      for (let pass = 0; pass < 4; pass++) {
+        let moved = false;
+        for (let j = 0; j < this.obstacleCount + i; j++) {
+          let ox: number, oy: number, ohw: number, ohh: number;
+          if (j < this.obstacleCount) {
+            const o = this.obstacles[j]!;
+            ox = o.x;
+            oy = o.y;
+            ohw = o.hw;
+            ohh = o.hh;
+          } else {
+            const o = list[j - this.obstacleCount]!;
+            const os = o.holder.scale.x;
+            ox = o.holder.x;
+            oy = o.holder.y;
+            ohw = (o.w * os) / 2;
+            ohh = (o.h * os) / 2;
+          }
+          const s = n.holder.scale.x;
+          const hw = (n.w * s) / 2;
+          const hh = (n.h * s) / 2;
+          if (Math.abs(n.holder.x - ox) >= hw + ohw || Math.abs(n.holder.y - oy) >= hh + ohh) continue;
+          const below = oy + ohh + hh + gap;
+          n.holder.y = below;
+          this.keepInView(n);
+          if (n.holder.y < below - 0.5) {
+            n.holder.y = oy - ohh - hh - gap;
+            this.keepInView(n);
+          }
+          moved = true;
+        }
+        if (!moved) break;
+      }
+    }
   }
 
   clear(): void {

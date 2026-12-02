@@ -155,6 +155,22 @@ export class PrismNumbers {
     this.insetBottom = insetBottom;
   }
 
+  /** The live figures' glyph boxes (base px: centre and half size) into `out`; their count. */
+  boxes(out: { x: number; y: number; hw: number; hh: number }[]): number {
+    let n = 0;
+    for (const f of this.pool) {
+      if (!f.active) continue;
+      const s = f.holder.scale.x;
+      const b = (out[n] ??= { x: 0, y: 0, hw: 0, hh: 0 });
+      b.x = f.holder.x;
+      b.y = f.holder.y;
+      b.hw = ((f.width + CELL_PAD * 2 + ATLAS * 0.1) * s) / 2;
+      b.hh = (CELL_H * s) / 2;
+      n++;
+    }
+    return n;
+  }
+
   get liveCount(): number {
     let n = 0;
     for (const f of this.pool) if (f.active) n++;

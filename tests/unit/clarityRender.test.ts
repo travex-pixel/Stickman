@@ -190,6 +190,23 @@ describe("never off screen", () => {
     }
   });
 
+  it("keeps figures pressed to one edge from piling on each other or on a prismatic figure", () => {
+    const n = new DamageNumbers(32);
+    n.setZoom(1);
+    n.setBounds(0, 412, 0, 800, 0);
+    n.setObstacles([{ x: 380, y: 300, hw: 40, hh: 25 }], 1);
+    for (let i = 0; i < 6; i++) n.heal(i, 1000 + i, 600, 300, false);
+    n.update(1 / 60);
+    const ls = live(n);
+    expect(ls).toHaveLength(6);
+    const box = (s: Slot) => ({ x: s.holder.x, y: s.holder.y, hw: (s.w * s.holder.scale.x) / 2, hh: (s.h * s.holder.scale.x) / 2 });
+    const apart = (a: { x: number; y: number; hw: number; hh: number }, b: { x: number; y: number; hw: number; hh: number }) => Math.abs(a.x - b.x) >= a.hw + b.hw - 0.01 || Math.abs(a.y - b.y) >= a.hh + b.hh - 0.01;
+    for (let i = 0; i < ls.length; i++) {
+      expect(apart(box(ls[i]!), { x: 380, y: 300, hw: 40, hh: 25 })).toBe(true);
+      for (let j = i + 1; j < ls.length; j++) expect(apart(box(ls[i]!), box(ls[j]!))).toBe(true);
+    }
+  });
+
   it("keeps prismatic figures inside the view too", () => {
     // Its textures draw on a canvas; a context-less stand-in makes them plain white.
     const g = globalThis as unknown as { document?: unknown };

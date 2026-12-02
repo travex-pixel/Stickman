@@ -265,6 +265,7 @@ export class BattleRenderer implements ImpactHost {
   private readonly warriorBox: Rect & { on: boolean; y: number } = { minX: 0, minY: 0, maxX: 0, maxY: 0, on: false, y: 0 };
   private readonly allyBox: Rect = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   private crowd = 0;
+  private readonly prismBoxes: { x: number; y: number; hw: number; hh: number }[] = [];
   private flashRect = new Graphics();
   private pulse = new Sprite();
   private letterbox = new Graphics();
@@ -879,6 +880,8 @@ export class BattleRenderer implements ImpactHost {
       this.camera.unproject(this.width * TALLY_SCREEN_X, TALLY_SCREEN_Y, this.pt);
       this.numbers.placeTally(this.pt.x, this.pt.y);
     }
+    // The pool's figures keep clear of the prismatic ones (moved this frame by the Apex update).
+    this.numbers.setObstacles(this.prismBoxes, this.apex.prism.boxes(this.prismBoxes));
     this.numbers.update(dt);
     if (perf) this.sec(6);
     this.updateCinematic(dt);
