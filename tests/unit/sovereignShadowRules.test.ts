@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { World, FIXED_DT } from "@/game/engine/World";
 import { buildLoadout } from "@/game/progression/loadout";
-import { createDefaultProfile, type Profile } from "@/game/progression/profile";
+import { createDefaultProfile, type Profile, type SummonInstance } from "@/game/progression/profile";
 import type { GameEvent } from "@/game/engine/events";
 import type { Combatant } from "@/game/entities/types";
 import { SHADOW_KIT, SHADOW_ULT_COOLDOWN, SOVEREIGN_MIGHT, sovereignMight } from "@/game/summons/sovereignShadows";
 import { defenseMultiplier } from "@/game/combat/damage";
-import { bestLineup } from "@/game/progression/army";
+import { armyStrength, bestLineup } from "@/game/progression/army";
 import { SOVEREIGN_ENDURANCE, SUMMONS } from "@/game/data/summons";
 import { COURT_BLOWS, COURT_HP, ECLIPSE_MARK, ECLIPSE_RADIUS, IMAGE_BLOWS, IMAGE_HP, ROD_BLOWS, ROD_HP, forceMechanic, warriorBlow } from "@/game/bosses/sovereigns";
 
@@ -313,6 +313,30 @@ describe("a bound Sovereign fights with its oath-bearer's might", () => {
       p.summons.collection.push({ instanceId: `new_${id}`, defId: id, level: 1, xp: 0, bond: 1, shards: 0, stars: 0, deployed: false, recruitedAt: 0 });
       expect(bestLineup(p).lineup.some((x) => x.defId === id), id).toBe(true);
       p.summons.collection.pop();
+    }
+  });
+
+  it("Deploy best keeps a crowned shadow fielded (and with it the Legion Strike), and counts nothing for an uncrowned one", () => {
+    const p = createDefaultProfile(0);
+    p.player.level = 300;
+    p.player.statLevels = { attack: 200, maxHp: 200, attackSpeed: 1, critChance: 20, critDamage: 20, defense: 100 };
+    p.summons.firstSummonSeen = true;
+    // A low Hollow Warden, benched, against long-raised gravewalkers filling every place.
+    const warden: SummonInstance = { instanceId: "warden", defId: "hollow_warden", level: 1, xp: 0, bond: 1, shards: 0, stars: 0, deployed: false, recruitedAt: 0 };
+    p.summons.collection.push(warden);
+    for (let i = 0; i < 6; i++) p.summons.collection.push({ instanceId: `g${i}`, defId: "gravewalker", level: 40, xp: 0, bond: 50, shards: 0, stars: 5, deployed: i < 4, recruitedAt: 0 });
+    const plain = armyStrength(p, [warden]);
+    expect(bestLineup(p).lineup.some((x) => x.instanceId === "warden")).toBe(false);
+    warden.crown = 1;
+    expect(armyStrength(p, [warden])).toBeGreaterThan(plain);
+    expect(bestLineup(p).lineup.some((x) => x.instanceId === "warden")).toBe(true);
+    // Each crown adds.
+    let last = armyStrength(p, [warden]);
+    for (const c of [2, 3]) {
+      warden.crown = c;
+      const now = armyStrength(p, [warden]);
+      expect(now).toBeGreaterThan(last);
+      last = now;
     }
   });
 });

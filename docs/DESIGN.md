@@ -1775,16 +1775,18 @@ menus decide nothing: every label and enabled state is read from `progression/mo
   `upgradeItemOnce`, the gear panel's Upgrade, repeated), so they cost and give exactly what buying one
   at a time would; a test buys both ways and compares gold, levels and objective counts.
 
-**Found while building them.**
-- Deploy best does not value crowns: `armyStrength` scores a shadow by level, bond, stars and
-  synergies, and a Sovereign by its kit; a crown's might (x1.25, x1.5), its crowned rule, a crowned
-  King's or Warden's Sovereign might and endurance, and the Legion Strike are not counted. Deploy best
-  can bench a crowned shadow (and end the Legion Strike). Left for the simulation.
-- `crownStepText(defId, 1)` reads "...struck again by a mirror image. (each mirror's blow 150% of
-  his)." (a sentence's full stop, then a parenthesis): the crown card shows crown I as the rule's
-  numbers under the description instead. `awakeningRuleText` reads "a bolt of 6 of his blows" and "an
-  eruption of 2.5 of his blows" (meaning six times his blow): clear enough beside the description, but
-  "6x his blow" would read better.
+**Found while building them, and since fixed.**
+- Deploy best did not value crowns. `armyStrength` now counts a crowned shadow as it fights: a
+  Sovereign's might grows with its crown (`CROWN_MIGHT`), a crowned King or Warden has a Sovereign's
+  endurance and might, and each crowned shadow fielded raises the whole line-up by its measured share
+  (`CROWN_POWER_SHARE`, as Power counts it), which also stands for the Legion Strike. A test fields a
+  crowned low-level Warden over long-raised gravewalkers. With nothing crowned the number is unchanged.
+- The crown and awakening words read "...a mirror image. (each ...)" and "a bolt of 6 of his blows".
+  They now read "...a mirror image (each mirror's blow 150% of his)", "6× his blow", and a step shows
+  what grew: "each mirror's blow 150% → 210% of his; its might ×1.25".
+- The Reckoning card said "about 60 s" (the tier's `targetSeconds`), but the owner's AUTO wins took
+  62 to 76 s at tier I. It now shows a range from `targetSeconds` to 1.3 times it (60–80, 75–100,
+  90–120 s), which covers the measured AUTO wins.
 
 ## Testing
 

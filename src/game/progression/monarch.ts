@@ -141,23 +141,39 @@ export function crownViews(p: Profile): CrownView[] {
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const num = (v: number) => `${+v.toFixed(2)}`;
+/** "2.1×": a multiple of the warrior's expected blow. */
+const times = (v: number) => `${num(v)}×`;
+const plus = (v: number) => `+${pct(v)}`;
 
-/** The crowned rule's own numbers at a crown (summons/crowns.ts), in the card's words. */
-export function crownRuleText(defId: CrownableId, crown: number): string {
-  const r = CROWN_RULE[crown] ?? 1;
+/** A number at a step, or "before → after" when the step before is given and it changed. */
+function grows(f: (step: number) => number, fmt: (v: number) => string, at: number, from?: number): string {
+  const now = fmt(f(at));
+  if (from === undefined) return now;
+  const was = fmt(f(from));
+  return was === now ? now : `${was} → ${now}`;
+}
+
+/**
+ * The crowned rule's own numbers at a crown (summons/crowns.ts), in the card's words. With `from`,
+ * each number that grew reads "before → after".
+ */
+export function crownRuleText(defId: CrownableId, crown: number, from?: number): string {
+  const g = (f: (r: number) => number, fmt: (v: number) => string) => grows((c) => f(CROWN_RULE[c] ?? 1), fmt, crown, from);
   switch (defId) {
     case "mirror_knight":
-      return `each mirror's blow ${pct(CROWN.hall.share * r)} of his`;
+      return `each mirror's blow ${g((r) => CROWN.hall.share * r, pct)} of his`;
     case "storm_titan":
-      return `${CROWN.storm.bolts} bolts every ${num(CROWN.storm.every)} s, ${num(CROWN.storm.power * r)} of his blows each`;
+      return `${CROWN.storm.bolts} bolts every ${num(CROWN.storm.every)} s, ${g((r) => CROWN.storm.power * r, times)} his blow each`;
     case "void_queen":
-      return `the kneeling take +${pct(CROWN.coronation.bonus * r)} from the army`;
+      return `the kneeling take ${g((r) => CROWN.coronation.bonus * r, plus)} from the army`;
     case "crownless_king":
-      return `the second lane ${num(CROWN.king.power * r)} of his blows, Court +${pct(CROWN.king.court * r)} a shadow`;
+      return `the second lane ${g((r) => CROWN.king.power * r, times)} his blow, Court ${g((r) => CROWN.king.court * r, plus)} a shadow`;
     case "hollow_warden":
-      return `he keeps ${pct(Math.min(0.9, CROWN.vigil.keep * r))} of his health`;
+      return `he keeps ${g((r) => Math.min(0.9, CROWN.vigil.keep * r), pct)} of his health`;
   }
 }
+
+const unstop = (t: string) => t.replace(/\.$/, "");
 
 /**
  * The words for a crown step (1: the crowned rule; 2 and 3: how it grows), from the tuned numbers.
@@ -167,8 +183,8 @@ export function crownStepText(defId: string, step: number): string {
   if (!isCrownable(defId) || step < 1 || step > CROWN_MAX) return "";
   const a = crownAbilityFor(defId);
   const legend = defId === "crownless_king" || defId === "hollow_warden";
-  if (step === 1) return `${a.name}: ${a.description} (${crownRuleText(defId, 1)}${legend ? "; he strikes with a Sovereign's might" : ""}).`;
-  return `${a.name}: ${crownRuleText(defId, step)}, was ${crownRuleText(defId, step - 1)}; its might x${num(CROWN_MIGHT[step] ?? 1)}.`;
+  if (step === 1) return `${a.name}: ${unstop(a.description)} (${crownRuleText(defId, 1)}${legend ? "; he strikes with a Sovereign's might" : ""}).`;
+  return `${a.name}: ${crownRuleText(defId, step, step - 1)}; its might ×${num(CROWN_MIGHT[step] ?? 1)}.`;
 }
 
 /** The fielded shadows (deployed; a save never deploys past its slots). */
@@ -183,7 +199,7 @@ export function legionStrikeReady(p: Profile): boolean {
 
 /** The Legion Strike's words: each shadow's cut, in the warrior's blows. */
 export function legionStrikeText(): string {
-  return `As the Fury ends, every fielded shadow cuts its target: ${num(LEGION.power)} of his blows each, a crowned one ${num(LEGION.crowned)} (times its might).`;
+  return `As the Fury ends, every fielded shadow cuts its target: ${times(LEGION.power)} his blow each, a crowned one ${times(LEGION.crowned)} (times its might).`;
 }
 
 /**
@@ -238,16 +254,20 @@ export function awakenPath(p: Profile): boolean {
   return true;
 }
 
-/** The awakened rule's numbers at a rank (combat/awakening.ts), in the card's words. */
-export function awakeningRuleText(path: AwakenablePath, rank: number): string {
-  const k = AWAKEN_POWER[rank] ?? 1;
+/**
+ * The awakened rule's numbers at a rank (combat/awakening.ts), in the card's words. With `from`, each
+ * number that changed reads "before → after".
+ */
+export function awakeningRuleText(path: AwakenablePath, rank: number, from?: number): string {
+  const g = (f: (r: number) => number, fmt: (v: number) => string) => grows(f, fmt, rank, from);
+  const k = (r: number) => AWAKEN_POWER[r] ?? 1;
   switch (path) {
     case "stormblade":
-      return `every ${THUNDER.charge[rank]} arcs a bolt of ${num(THUNDER.power * k)} of his blows, leaping to ${THUNDER.leaps} more`;
+      return `every ${g((r) => THUNDER.charge[r] ?? 0, num)} arcs a bolt of ${g((r) => THUNDER.power * k(r), times)} his blow, leaping to ${THUNDER.leaps} more`;
     case "infernal":
-      return `at ${SUNFIRE.stacks[rank]} burns an eruption of ${num(SUNFIRE.power * k)} of his blows`;
+      return `at ${g((r) => SUNFIRE.stacks[r] ?? 0, num)} burns an eruption of ${g((r) => SUNFIRE.power * k(r), times)} his blow`;
     case "voidfang":
-      return `the singularity tears ${num(HORIZON.power * k)} of his blows every ${num(HORIZON.tick)} s; a boss below ${pct(HORIZON.bossBelow)} opens one every ${num(HORIZON.bossEvery[rank] ?? 2.5)} s`;
+      return `the singularity tears ${g((r) => HORIZON.power * k(r), times)} his blow every ${num(HORIZON.tick)} s; a boss below ${pct(HORIZON.bossBelow)} opens one every ${g((r) => HORIZON.bossEvery[r] ?? 2.5, num)} s`;
   }
 }
 
@@ -258,6 +278,6 @@ export function awakeningRuleText(path: AwakenablePath, rank: number): string {
 export function awakeningStepText(path: AwakenablePath, rank: number): string {
   const d = AWAKENINGS[path];
   if (rank < 1 || rank > AWAKENING_MAX) return "";
-  if (rank === 1) return `${d.ruleName}: ${d.description} (${awakeningRuleText(path, 1)}). With ${SIGNATURES[d.pairs].name} equipped: ${d.pairing}`;
-  return `${d.ruleName}: ${awakeningRuleText(path, rank)} (was ${awakeningRuleText(path, rank - 1)}).`;
+  if (rank === 1) return `${d.ruleName}: ${unstop(d.description)} (${awakeningRuleText(path, 1)}). With ${SIGNATURES[d.pairs].name} equipped: ${d.pairing}`;
+  return `${d.ruleName}: ${awakeningRuleText(path, rank, rank - 1)}.`;
 }

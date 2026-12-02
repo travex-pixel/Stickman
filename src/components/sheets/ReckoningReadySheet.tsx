@@ -62,7 +62,7 @@ export function ReckoningReadySheet({ modal, open }: { modal: Extract<Modal, { k
           <SummonPortrait defId={sov} size={short ? 48 : 64} enemy />
         </div>
         <p className="t-label text-t2 mt-1 flex flex-wrap items-center gap-x-1.5">
-          <span>At your own might, about {def.targetSeconds} s</span>
+          <span>At your own might, {def.targetSeconds}–{Math.ceil((def.targetSeconds * 1.3) / 5) * 5} s</span>
           <span aria-hidden="true">·</span>
           <span className="inline-flex items-center gap-1.5 tnum" data-testid="reckoning-pays">
             <CurrencyGlyph kind="crown" size={6} />

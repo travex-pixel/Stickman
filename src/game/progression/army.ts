@@ -7,6 +7,8 @@ import { summonStats } from "../summons/progression";
 import type { Profile, SummonInstance } from "./profile";
 import { fieldedSummons, sovereignEndurance } from "./loadout";
 import { computeModifiers, computePlayerStats, type PlayerModifiers } from "./stats";
+import { CROWN_MIGHT, isCrownable } from "../data/monarch";
+import { CROWN_POWER_SHARE, crownOf } from "./monarch";
 
 /**
  * Army strength: one number for a line-up, in the terms the Army panel uses. Each fielded shadow's
@@ -15,24 +17,42 @@ import { computeModifiers, computePlayerStats, type PlayerModifiers } from "./st
  * been (`summonPower`: attack × speed × 5, health × 0.5, defence × 6), and summed. Synergies count
  * because they change every fielded shadow's stats. A bound Sovereign is taken as it fights too: with
  * its endurance, and its kit's blows at the warrior's might (`warrior`: his stats, when known).
+ *
+ * A crowned shadow counts as it fights too: a Sovereign's might grows with its crown (CROWN_MIGHT), a
+ * crowned Crownless King or Hollow Warden has a Sovereign's endurance and might, and each crowned shadow
+ * fielded raises the whole line-up by its crowned rule's measured share of the army's damage
+ * (CROWN_POWER_SHARE, as Power counts it), which also stands for the Legion Strike it switches on. So
+ * Deploy best never benches a crowned shadow for a plainer one that only looks stronger on paper.
+ * With nothing crowned the number is exactly what it was.
  */
 export function armyStrength(profile: Profile, lineup: readonly SummonInstance[], mods: PlayerModifiers = computeModifiers(profile), warrior?: CombatStats): number {
   const syn = synergyTotals(activeSynergies(lineup.map((s) => summonDef(s.defId).role)));
   const m = { damageMult: mods.summonDamageMult + syn.attack, defenseMult: mods.summonDefenseMult + syn.defense, hpMult: mods.summonHpMult + syn.hp };
   let total = 0;
+  let crowned = 1;
   for (const inst of lineup) {
     let s = summonStats(inst, m);
     let attack = s.attack;
+    const crown = isCrownable(inst.defId) ? crownOf(inst) : 0;
     if (isSovereign(inst.defId)) {
       warrior ??= computePlayerStats(profile);
       s = sovereignEndurance(s, warrior);
       attack = Math.max(s.attack, SOVEREIGN_MIGHT * expectedBlow(warrior));
+    } else if (crown >= 1) {
+      // A crowned King or Warden is fielded with a Sovereign's endurance and strikes with its might.
+      warrior ??= computePlayerStats(profile);
+      s = sovereignEndurance(s, warrior);
+      attack = Math.max(s.attack, SOVEREIGN_MIGHT * expectedBlow(warrior));
+    }
+    if (crown >= 1) {
+      attack *= CROWN_MIGHT[crown] ?? 1;
+      crowned *= 1 + (CROWN_POWER_SHARE[crown] ?? 0);
     }
     // A Sovereign's kit multiplies what its blows are worth (kitWorth; 1 for every other shadow).
     const kit = summonDef(inst.defId).kitWorth ?? 1;
     total += attack * s.attackSpeed * 5 * kit + s.maxHp * 0.5 + s.defense * 6;
   }
-  return total;
+  return crowned === 1 ? total : total * crowned;
 }
 
 /** The fielded shadows, in the order the game fields them. */
@@ -69,7 +89,7 @@ export interface BestLineup {
 export function bestLineup(profile: Profile): BestLineup {
   // The warrior's bonuses are the same for every line-up: work them out once, not 792 times.
   const mods = computeModifiers(profile);
-  const warrior = profile.summons.collection.some((s) => isSovereign(s.defId)) ? computePlayerStats(profile) : undefined;
+  const warrior = profile.summons.collection.some((s) => isSovereign(s.defId) || (s.crown ?? 0) >= 1) ? computePlayerStats(profile) : undefined;
   const slots = mods.deploySlots;
   const all = profile.summons.collection;
   const cur = fieldedSummons(profile, slots);

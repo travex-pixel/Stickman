@@ -21,7 +21,7 @@ import {
   type AwakenablePath,
   type CrownableId,
 } from "@/game/data/monarch";
-import { awakeningStepText, crownStepText, legionStrikeReady, legionStrikeText, monarchDamageMult } from "@/game/progression/monarch";
+import { awakeningRuleText, awakeningStepText, crownRuleText, crownStepText, legionStrikeReady, legionStrikeText, monarchDamageMult } from "@/game/progression/monarch";
 import { profilePower } from "@/game/progression/stats";
 import { RECKONING_HP_PER_DPS, RECKONING_STAGE, RECKONING_THREAT_SCALE, reckoningDps } from "@/game/bosses/reckoning";
 import { forceMechanic, warriorBlow } from "@/game/bosses/sovereigns";
@@ -72,13 +72,20 @@ describe("the cards' numbers are the rules'", () => {
         const r = CROWN_RULE[c]!;
         const want: Record<CrownableId, string> = {
           mirror_knight: `${Math.round(CROWN.hall.share * r * 100)}%`,
-          storm_titan: `${+(CROWN.storm.power * r).toFixed(2)} of his blows`,
+          storm_titan: `${+(CROWN.storm.power * r).toFixed(2)}× his blow`,
           void_queen: `+${Math.round(CROWN.coronation.bonus * r * 100)}%`,
-          crownless_king: `Court +${Math.round(CROWN.king.court * r * 100)}%`,
+          crownless_king: `+${Math.round(CROWN.king.court * r * 100)}% a shadow`,
           hollow_warden: `${Math.round(Math.min(0.9, CROWN.vigil.keep * r) * 100)}% of his health`,
         };
         expect(t, `${id} ${c}`).toContain(want[id]);
-        if (c > 1) expect(t).toContain(`might x${CROWN_MIGHT[c]}`);
+        expect(crownRuleText(id, c), `${id} ${c}`).toContain(want[id]);
+        if (c > 1) {
+          expect(t).toContain(`might ×${CROWN_MIGHT[c]}`);
+          // A step reads what grew from what: "150% → 210%".
+          expect(t).toContain("→");
+        }
+        // No doubled stop before the bracket ("image. (each...").
+        expect(t).not.toMatch(/\. \(/);
       }
       expect(crownStepText(id, 4)).toBe("");
     }
@@ -89,19 +96,24 @@ describe("the cards' numbers are the rules'", () => {
     expect(CROWN_ABILITIES.eye_of_the_storm.description).toContain("every half second");
     expect(CROWN_ABILITIES.black_coronation.description).toContain(`held for ${CROWN.coronation.hold} s`);
     expect(CROWN_ABILITIES.black_coronation.description).toContain(`for ${CROWN.coronation.time} s`);
-    expect(legionStrikeText()).toContain(`${LEGION.power} of his blows each, a crowned one ${LEGION.crowned}`);
+    expect(legionStrikeText()).toContain(`${LEGION.power}× his blow each, a crowned one ${LEGION.crowned}×`);
   });
 
   it("each awakening rank's words carry its rule's numbers at that rank", () => {
     for (const path of ["stormblade", "infernal", "voidfang"] as AwakenablePath[]) {
       for (let r = 1; r <= 5; r++) {
         const t = awakeningStepText(path, r);
+        const rule = awakeningRuleText(path, r);
         const k = AWAKEN_POWER[r]!;
         const n = (v: number) => `${+v.toFixed(2)}`;
-        if (path === "stormblade") expect(t).toContain(`every ${THUNDER.charge[r]} arcs a bolt of ${n(THUNDER.power * k)} of his blows, leaping to ${THUNDER.leaps} more`);
-        if (path === "infernal") expect(t).toContain(`at ${SUNFIRE.stacks[r]} burns an eruption of ${n(SUNFIRE.power * k)} of his blows`);
-        if (path === "voidfang") expect(t).toContain(`tears ${n(HORIZON.power * k)} of his blows every ${HORIZON.tick} s; a boss below ${HORIZON.bossBelow * 100}% opens one every ${HORIZON.bossEvery[r]} s`);
+        if (path === "stormblade") expect(rule).toContain(`every ${THUNDER.charge[r]} arcs a bolt of ${n(THUNDER.power * k)}× his blow, leaping to ${THUNDER.leaps} more`);
+        if (path === "infernal") expect(rule).toContain(`at ${SUNFIRE.stacks[r]} burns an eruption of ${n(SUNFIRE.power * k)}× his blow`);
+        if (path === "voidfang") expect(rule).toContain(`tears ${n(HORIZON.power * k)}× his blow every ${HORIZON.tick} s; a boss below ${HORIZON.bossBelow * 100}% opens one every ${HORIZON.bossEvery[r]} s`);
+        // The step's words carry the rank's numbers (after any "→").
+        expect(t).toContain(`${n(({ stormblade: THUNDER.power, infernal: SUNFIRE.power, voidfang: HORIZON.power } as const)[path] * k)}× his blow`);
         if (r === 1) expect(t).toContain(AWAKENINGS[path].pairing);
+        else expect(t).toContain("→");
+        expect(t).not.toMatch(/\. \(/);
       }
       expect(awakeningStepText(path, 6)).toBe("");
     }
