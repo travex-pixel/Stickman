@@ -505,6 +505,33 @@ describe("the Monarch director's rules", () => {
     }
   });
 
+  it("never shows or hides a child while it plays (each would rebuild the camera group): its shapes fade instead", () => {
+    const f = field();
+    everything(f);
+    const layers = [f.host.layers.ground, f.host.layers.fx];
+    const seen = new Map<object, boolean>();
+    let toggles = 0;
+    let children = 0;
+    const walk = (c: Container): void => {
+      for (const ch of c.children) {
+        const was = seen.get(ch);
+        if (was !== undefined && was !== ch.visible) toggles += 1;
+        seen.set(ch, ch.visible);
+        children += 1;
+        walk(ch as Container);
+      }
+    };
+    // A second round of everything, frame by frame: the shapes it already made are only moved and faded.
+    const update = f.mon.update.bind(f.mon);
+    f.mon.update = (dt, real) => {
+      update(dt, real);
+      for (const l of layers) walk(l);
+    };
+    everything(f);
+    expect(children).toBeGreaterThan(0);
+    expect(toggles).toBe(0);
+  });
+
   it("is drawn in the army's slate and gold with the shadows' accents, and the paths' colours: never a threat's red", () => {
     const colours = [CROWN_GOLD, CROWN_LIGHT, ARMY_SLATE, ...Object.values(CROWN_ACCENT), ...Object.values(ABILITY_ACCENT), ...Object.values(PATH_LOOK).flatMap((l) => [l.main, l.hot, l.deep])];
     for (const c of colours) {

@@ -73,14 +73,14 @@ export class CrownedForm {
   ) {
     const { u, headR, torsoW, torsoH } = a;
     const c = level;
-    // The halo behind the head (soft gold, breathing), never whitened by a blow.
+    // The halo behind the head (soft gold, breathing), never whitened by a blow. Drawn in normal
+    // blend like the rest of the figure: added light inside a figure would break its batch.
     const haloHolder = new Container();
     haloHolder.label = NO_WHITE;
     this.halo = a.part((g) => {
-      g.ellipse(0, 0, headR * (1.45 + 0.1 * c), headR * (1.2 + 0.08 * c)).fill({ color: GOLD, alpha: 0.1 });
-      g.ellipse(0, 0, headR * (1.05 + 0.06 * c), headR * (0.9 + 0.05 * c)).fill({ color: LIGHT, alpha: 0.1 });
+      g.ellipse(0, 0, headR * (1.45 + 0.1 * c), headR * (1.2 + 0.08 * c)).fill({ color: GOLD, alpha: 0.16 });
+      g.ellipse(0, 0, headR * (1.05 + 0.06 * c), headR * (0.9 + 0.05 * c)).fill({ color: LIGHT, alpha: 0.14 });
     });
-    this.halo.blendMode = "add";
     haloHolder.addChild(this.halo);
     haloHolder.position.set(0, -headR * 0.7);
     a.head.addChildAt(haloHolder, 0);
@@ -164,7 +164,6 @@ export class CrownedForm {
           g.circle(0, 0, 2 * u).fill({ color: GOLD, alpha: 0.35 });
           g.circle(0, 0, 0.9 * u).fill({ color: LIGHT, alpha: 1 });
         });
-        m.blendMode = "add";
         holder.addChild(m);
         this.motes.push(m);
       }

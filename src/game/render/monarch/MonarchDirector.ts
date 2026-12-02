@@ -11,7 +11,7 @@ import { crownedSpec, crownLevel } from "../rigs/crowned";
 import { Piece, PiecePool, ShapeBank, q } from "../sovereigns/shapes";
 import { arms, ellipseLine } from "../sovereigns/marks";
 import { brokenRing, crownGlyph, glow, lane, mirror, pipArc, shieldCracks, shieldDome, singularity, stormEye, timerArc } from "./marks";
-import { BoltPool } from "../apex/lightning";
+import { MonBolts } from "./bolts";
 import { shard, softCircle, spark } from "../textures";
 import { easeInCubic, easeOutBack, easeOutCubic } from "../anim/ease";
 import { lighten, mix } from "../colors";
@@ -162,7 +162,12 @@ export class MonarchDirector {
   private readonly bank = new ShapeBank();
   private readonly pool = new PiecePool();
   private readonly pieces = new Map<number, Piece>();
-  private readonly bolts = new BoltPool();
+  private readonly bolts = new MonBolts();
+  /** Its layers: normal shapes, then added light, on the ground and over the figures (one batch each). */
+  private readonly groundN = new Container();
+  private readonly groundA = new Container();
+  private readonly fxN = new Container();
+  private readonly fxA = new Container();
   private stamp = 0;
   private now = 0;
   private readonly b: SigBody = { x: 0, y: 0, chestY: 0, height: 0, scale: 1, wx: 0, wy: 0, facing: 1, boss: false, ally: false, player: false, rig: null };
@@ -197,7 +202,8 @@ export class MonarchDirector {
   readonly counters = { staggers: 0, titles: 0, crowns: 0, mirrorBlows: 0, volleys: 0, kneels: 0, decrees: 0, vigils: 0, legions: 0, legionImages: 0, procs: 0, paired: 0, blows: 0, flashes: 0 };
 
   constructor(private readonly host: MonarchHost) {
-    host.layers.fx.addChild(this.bolts.container);
+    host.layers.ground.addChild(this.groundN, this.groundA);
+    host.layers.fx.addChild(this.fxN, this.bolts.container, this.fxA);
   }
 
   private get kit(): SigKit {
@@ -734,10 +740,11 @@ export class MonarchDirector {
     const more = 1 + (rank - 1) * 0.25;
     if (a.path === "stormblade") {
       // A small fork of lightning off the blow.
+      // A small fork of lightning off the blow: three jagged strokes (painted with the kit's own).
       const ang = -0.6 + Math.random() * 1.2 + (Math.random() < 0.5 ? Math.PI : 0);
       const r = (18 + rank * 3) * u;
-      this.bolts.spawn(x, y, x + Math.cos(ang) * r, y + Math.sin(ang) * r, { width: 1.3, color: L.main, life: 0.12, branches: false });
-      if (big && rank >= 4) this.bolts.spawn(x, y, x - Math.cos(ang) * r, y - Math.sin(ang) * r * 0.6, { width: 1.1, color: L.deep, life: 0.12, branches: false });
+      this.fork(x, y, ang, r, L.ink, L.main);
+      if (big && rank >= 4) this.fork(x, y, ang + Math.PI, r * 0.7, L.ink, L.deep);
     } else if (a.path === "infernal") {
       const o = kit.o(x, y, spark(), L.main);
       o.speed[0] = 40;
@@ -756,6 +763,20 @@ export class MonarchDirector {
       kit.cut(x, y, b.height * 0.32, -2.2 + Math.random() * 0.6, 1.3, L.ink, L.main, 2.4, 0.18, { squash: 0.85 });
     }
     if (big && rank >= 2) kit.ring(x, y, 4, (24 + rank * 4) * u, 0.22, -1, L.main, 2, { ground: false, squash: 1 });
+  }
+
+  private fork(x: number, y: number, ang: number, r: number, ink: number, light: number): void {
+    const kit = this.kit;
+    const c = Math.cos(ang);
+    const sn = Math.sin(ang);
+    const j = r * 0.22;
+    const x1 = x + c * r * 0.4 - sn * j;
+    const y1 = y + sn * r * 0.4 + c * j;
+    const x2 = x + c * r * 0.7 + sn * j;
+    const y2 = y + sn * r * 0.7 - c * j;
+    kit.slash(x, y, x1, y1, ink, light, 1.6, 0.12);
+    kit.slash(x1, y1, x2, y2, ink, light, 1.4, 0.12);
+    kit.slash(x2, y2, x + c * r, y + sn * r, ink, light, 1.1, 0.12);
   }
 
   private onProc(e: ProcEvent): void {
@@ -863,7 +884,9 @@ export class MonarchDirector {
     this.drawPath(dt, view);
     for (const [k, p] of this.pieces) {
       if (p.stamp === this.stamp) continue;
-      if (p.g.visible) p.hide();
+      // Not drawn this frame: transparent, never hidden (showing or hiding a child rebuilds the
+      // camera group's instruction set); given back after a while unused.
+      if (p.g.alpha !== 0) p.g.alpha = 0;
       if (this.stamp - p.stamp > 90) {
         this.pool.give(p);
         this.pieces.delete(k);
@@ -875,7 +898,7 @@ export class MonarchDirector {
   private piece(k: number, ground: boolean, add: boolean): Piece {
     let p = this.pieces.get(k);
     if (!p) {
-      p = this.pool.take(ground ? this.host.layers.ground : this.host.layers.fx, add);
+      p = this.pool.take(ground ? (add ? this.groundA : this.groundN) : add ? this.fxA : this.fxN, add);
       this.pieces.set(k, p);
     }
     p.stamp = this.stamp;
@@ -1012,8 +1035,8 @@ export class MonarchDirector {
             const side = this.mp.behind ? 6 : 0;
             const p = this.piece(SLOT.hall + side + i, this.mp.behind, false);
             p.shared(bank, "mirror", mirror, pw, ph, ARMY_INK, accent, CROWN_GOLD).at(x, y, 1, Math.min(1.05, k), 0, a);
-            // A mirror that has just struck is lit.
-            if (lit > 0.02) this.piece(SLOT.hall + 12 + side + i, this.mp.behind, true).shared(bank, "glow", glow, q(pw * 0.8, 1), CROWN_LIGHT, 0.5).at(x, y - ph * 0.5, 1, 1.6, 0, lit);
+            // A mirror that has just struck is lit (drawn always, at its light: never shown and hidden).
+            this.piece(SLOT.hall + 12 + side + i, this.mp.behind, true).shared(bank, "glow", glow, q(pw * 0.8, 1), CROWN_LIGHT, 0.5).at(x, y - ph * 0.5, 1, 1.6, 0, lit);
           }
           break;
         }
