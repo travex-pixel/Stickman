@@ -17,15 +17,18 @@ import { canAttemptTrial, rankLetter } from "@/game/progression/ranks";
 import { STAT_LABEL } from "@/game/data/equipment";
 import { fmt } from "@/lib/format";
 import { APEX_NAME, apexOpen, apexRanks, apexVisible } from "@/game/progression/apex";
-import { equippedSignatures, isDiscovered, signatureRank, signatureState, signaturesVisible } from "@/game/progression/signatures";
+import { bestEverStage, equippedSignatures, isDiscovered, signatureRank, signatureState, signaturesVisible } from "@/game/progression/signatures";
 import { SIGNATURES, type SignatureId } from "@/game/data/signatures";
-import { awakeningRank } from "@/game/progression/monarch";
+import { awakeningDef, awakeningRank, crownOf, legionStrikeReady } from "@/game/progression/monarch";
+import { powerRows, type PowerRowKey } from "@/components/monarch/rules";
+import { AWAKENING_UNLOCK_STAGE, isCrownable } from "@/game/data/monarch";
+import { summonDef } from "@/game/data/summons";
 import { APEX_SKILLS, doubleChance, tripleChance } from "@/game/data/apex";
 import { cn } from "@/lib/cn";
 
 type Go = "hero" | "gear" | "skills" | "summons" | "rift" | "ascend" | "perks" | "trial" | "apex" | "signatures" | null;
 
-const SOURCE: Record<PowerSource, { label: string; icon: IconName; go: Go }> = {
+const SOURCE: Record<PowerSource | "crowned" | "awakening", { label: string; icon: IconName; go: Go }> = {
   statLevels: { label: "Stat levels", icon: "level", go: "hero" },
   level: { label: "Warrior level", icon: "xp", go: null },
   gear: { label: "Equipped gear", icon: "gear", go: "gear" },
@@ -42,13 +45,24 @@ const SOURCE: Record<PowerSource, { label: string; icon: IconName; go: Go }> = {
   apex: { label: "Apex", icon: "bolt", go: "apex" },
   signatures: { label: "Signature skills", icon: "sigil", go: "signatures" },
   monarch: { label: "Crowns and awakening", icon: "core", go: "summons" },
+  crowned: { label: "Crowned shadows", icon: "crown", go: "summons" },
+  awakening: { label: "Path awakening", icon: "sword", go: "skills" },
 };
+
+/** Whether an idle row is worth listing: crowning once a crownable shadow is bound, awakening once a path is chosen. */
+function idleShown(p: Profile, key: PowerRowKey): boolean {
+  if (key === "apex") return apexVisible(p);
+  if (key === "signatures") return signaturesVisible(p);
+  if (key === "crowned") return p.summons.collection.some((s) => isCrownable(s.defId));
+  if (key === "awakening") return p.player.weaponPath !== "none";
+  return true;
+}
 
 const SHORT: Record<UpgradeableStat, string> = { attack: "Attack", maxHp: "Health", defense: "Defence", attackSpeed: "Attack speed", critChance: "Crit rate", critDamage: "Crit damage" };
 const pctOf = (v: number) => `+${v >= 10 ? fmt(Math.round(v * 100)) : Math.round(v * 100)}%`;
 
 /** What a source gives, in plain numbers; or, when it gives nothing yet, how to get it. */
-export function sourceDetail(p: Profile, s: PowerSource): string {
+export function sourceDetail(p: Profile, s: PowerRowKey | "monarch"): string {
   switch (s) {
     case "statLevels": {
       const lv = p.player.statLevels;
@@ -118,6 +132,19 @@ export function sourceDetail(p: Profile, s: PowerSource): string {
       const rank = awakeningRank(p);
       return crowned || rank ? [crowned ? `${crowned} crowned ${crowned === 1 ? "shadow" : "shadows"} fielded` : "", rank ? `path awakened ${rank}` : ""].filter(Boolean).join(", ") : "Crown a legendary shadow, or awaken your path";
     }
+    case "crowned": {
+      const on = p.summons.collection.filter((x) => x.deployed && crownOf(x) > 0);
+      if (on.length) return on.map((x) => `${summonDef(x.defId).name} crown ${crownOf(x)}`).join(", ") + (legionStrikeReady(p) ? "; the Legion Strike" : "");
+      const benched = p.summons.collection.filter((x) => crownOf(x) > 0).length;
+      return benched ? `${benched} crowned, none fielded: field one in Army` : "Crown a legendary shadow with Crowns from Reckonings";
+    }
+    case "awakening": {
+      const def = awakeningDef(p);
+      const rank = awakeningRank(p);
+      if (!def) return "Choose a weapon path first";
+      if (rank) return `${def.name} rank ${rank}: ${def.ruleName}`;
+      return bestEverStage(p) < AWAKENING_UNLOCK_STAGE ? `Opens at stage ${AWAKENING_UNLOCK_STAGE}` : "Awaken your path with Rift Cores";
+    }
   }
 }
 
@@ -135,10 +162,10 @@ export function PowerSheet({ open }: { open: boolean }) {
   const profile = useProfileRef();
   const b = powerBreakdown(profile);
   const step = useMemo(() => nextStep(profile, fmt), [profile, profile.player.gold, profile.player.skillPoints, profile.player.pendingPerkChoices, profile.equipment.equipped, profile.equipment.inventory.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  const rows = [...b.rows].sort((x, y) => y.power - x.power);
+  const rows = powerRows(profile, b.rows).sort((x, y) => y.power - x.power);
   const live = rows.filter((r) => r.share >= 0.0005);
   // Apex is listed once it shows in Skills (open, or its locked tab): before, it is not news.
-  const idle = rows.filter((r) => r.share < 0.0005 && (r.source !== "apex" || apexVisible(profile)) && (r.source !== "signatures" || signaturesVisible(profile)));
+  const idle = rows.filter((r) => r.share < 0.0005 && idleShown(profile, r.source));
   const go = (to: Go) => {
     if (!to) return;
     c.closeModal();
@@ -205,7 +232,7 @@ export function PowerSheet({ open }: { open: boolean }) {
   );
 }
 
-function SourceRow({ source, share, detail, onGo, idle }: { source: PowerSource; share: number; detail: string; onGo?: () => void; idle?: boolean }) {
+function SourceRow({ source, share, detail, onGo, idle }: { source: PowerRowKey; share: number; detail: string; onGo?: () => void; idle?: boolean }) {
   const def = SOURCE[source];
   const body = (
     <>
