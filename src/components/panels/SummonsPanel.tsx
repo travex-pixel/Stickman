@@ -23,6 +23,10 @@ import { REFINE_SHARDS, spareShards } from "@/game/summons/progression";
 import type { Profile } from "@/game/progression/profile";
 import { armyStrength, bestLineup, currentLineup, swapOptions, type SwapOption } from "@/game/progression/army";
 import { fmt } from "@/lib/format";
+import { isCrownable } from "@/game/data/monarch";
+import { crownViews, legionStrikeReady, legionStrikeText } from "@/game/progression/monarch";
+import { CrownPips } from "@/components/monarch/parts";
+import { LegionStrikeNote } from "@/components/sheets/CrownSheet";
 import { cn } from "@/lib/cn";
 
 type Instance = Profile["summons"]["collection"][number];
@@ -55,11 +59,12 @@ export default function SummonsPanel() {
   const fieldedIds = new Set(lineup.map((x) => x.instanceId));
   const fielded = collection.filter((x) => fieldedIds.has(x.instanceId));
   const bench = collection.filter((x) => !fieldedIds.has(x.instanceId));
+  const crownable = collection.some((x) => isCrownable(x.defId));
   return (
     <div ref={root} className={cn("flex flex-col h-full min-h-0 px-4", short ? "pt-2 pb-2" : "pt-3 pb-3")}>
       <ArmyHeader profile={profile} slots={slots} deployedCount={deployedCount} owned={owned} />
       <div className={cn("flex gap-3 overflow-x-auto no-scrollbar shrink-0 -mx-4 px-4", short ? "mt-1" : "mt-2")} style={{ touchAction: "pan-x" }} data-testid="army-roster">
-        <RosterGroup label={`Fielded ${fielded.length}/${slots}`} testId="roster-fielded" short={short}>
+        <RosterGroup label={`Fielded ${fielded.length}/${slots}`} testId="roster-fielded" short={short} extra={crownable ? <LegionMark profile={profile} /> : null}>
           {fielded.map((s) => (
             <RosterDisc key={s.instanceId} s={s} selected={selected?.instanceId === s.instanceId} short={short} onSelect={() => c.selectSummon(s.instanceId)} />
           ))}
@@ -82,10 +87,15 @@ export default function SummonsPanel() {
 }
 
 /** A labelled run of discs. Compact: the label goes (the divider and order still tell them apart). */
-function RosterGroup({ label, testId, short, children }: { label: string; testId: string; short: boolean; children: React.ReactNode }) {
+function RosterGroup({ label, testId, short, children, extra }: { label: string; testId: string; short: boolean; children: React.ReactNode; extra?: React.ReactNode }) {
   return (
     <div className="flex shrink-0 flex-col" data-testid={testId} role="group" aria-label={label}>
-      {!short && <span className="t-caption text-t2 tnum whitespace-nowrap">{label}</span>}
+      {!short && (
+        <span className="t-caption text-t2 tnum whitespace-nowrap">
+          {label}
+          {extra}
+        </span>
+      )}
       <div className={cn("flex gap-3", !short && "mt-1")}>{children}</div>
     </div>
   );
@@ -150,6 +160,7 @@ function ArmyHeader({ profile, slots, deployedCount, owned }: { profile: Profile
           ) : (
             <span className="t-label text-t3">No synergies: field roles that work together (Deploy best finds them).</span>
           )}
+          {profile.summons.collection.some((x) => isCrownable(x.defId)) && <LegionStrikeNote profile={profile} className="my-1" />}
           <button className="press -mx-1 flex min-h-11 items-center rounded-[10px] px-1 text-left t-label text-t2" onClick={() => c.toast(codexExplain(profile), "info")} data-testid="codex-summary">
             <span className="truncate">
               {codexSummary(profile) || "Codex: none yet"}
@@ -159,6 +170,17 @@ function ArmyHeader({ profile, slots, deployedCount, owned }: { profile: Profile
         </div>
       )}
     </div>
+  );
+}
+
+/** Beside "Fielded": whether the Legion Strike is in play (a crowned shadow fielded). A tap explains it. */
+function LegionMark({ profile }: { profile: Profile }) {
+  const c = useController();
+  const ready = legionStrikeReady(profile);
+  return (
+    <button className={cn("press ml-1 inline-flex items-center gap-1 rounded-full", ready ? "text-gold" : "text-t3")} onClick={() => c.toast(`Legion Strike: ${legionStrikeText()}${ready ? "" : " It needs a crowned shadow fielded."}`, "info")} data-testid="legion-mark" data-ready={ready || undefined} aria-label={`Legion Strike ${ready ? "in play" : "not in play"}`}>
+      · <Icon name="crown" size={11} /> Legion Strike {ready ? "in play" : "off"}
+    </button>
   );
 }
 
@@ -197,10 +219,12 @@ function ShadowDetail({ inst, slots, deployedCount, short }: { inst: Instance; s
   const canBond = !bondMax && profile.player.essence >= cost;
   const canDeploy = inst.deployed || deployedCount < slots;
   const starsNow = speciesStars(profile).get(inst.defId) ?? 0;
+  const crownView = isCrownable(inst.defId) ? crownViews(profile).find((v) => v.instanceId === inst.instanceId) : undefined;
+  const crownReady = !!crownView?.can.ok;
   const [bondPill, shakeBond] = useShake<HTMLSpanElement>();
   const h = short ? "h-11" : "h-[52px]";
   // Exactly one gold action: whatever is the real next step for this shadow.
-  const next: "deploy" | "evolve" | "star" | "bond" | null = !inst.deployed && canDeploy ? "deploy" : evo.possible ? "evolve" : starReady ? "star" : canBond ? "bond" : null;
+  const next: "deploy" | "evolve" | "star" | "crown" | "bond" | null = !inst.deployed && canDeploy ? "deploy" : evo.possible ? "evolve" : starReady ? "star" : crownReady ? "crown" : canBond ? "bond" : null;
   const gold = "!bg-gold !text-gold-ink !shadow-none";
   // Into a free place: the synergies it would add. Into a full line-up: a swap, the cheapest first.
   const gains = useProfile((p) => {
@@ -228,8 +252,9 @@ function ShadowDetail({ inst, slots, deployedCount, short }: { inst: Instance; s
             {RARITY_WORD[def.rarity]} · {ROLE_INFO[def.role].label}
             {(inst.stars ?? 0) > 0 && <span className="text-gold"> · {"★".repeat(inst.stars ?? 0)}</span>}
           </span>
-          <span className={cn("t-name text-t1 truncate", !short && "mt-1")} style={short ? { color: RARITY_VAR[def.rarity] } : undefined}>
-            {def.name}
+          <span className={cn("t-name text-t1 flex items-center gap-2 min-w-0", !short && "mt-1")} style={short ? { color: RARITY_VAR[def.rarity] } : undefined}>
+            <span className="truncate">{def.name}</span>
+            {crownView && <CrownPips crown={crownView.crown} size={12} className="shrink-0" testId="shadow-crown-pips" />}
           </span>
         </div>
         {!tall && (
@@ -262,6 +287,15 @@ function ShadowDetail({ inst, slots, deployedCount, short }: { inst: Instance; s
           {!tall && (
             <>
               <span className="text-t1">{def.active.name}</span>
+              <span className="text-t2"> · </span>
+            </>
+          )}
+          {crownView && (
+            <>
+              <span className={crownView.crown ? "text-gold" : "text-t2"} data-testid="shadow-crown-ability">
+                {crownView.ability.name}
+                {crownView.crown ? "" : " at crown I"}
+              </span>
               <span className="text-t2"> · </span>
             </>
           )}
@@ -321,6 +355,30 @@ function ShadowDetail({ inst, slots, deployedCount, short }: { inst: Instance; s
           </span>
           <span className={cn("t-caption tnum", next === "star" ? "text-gold-ink" : starReady ? "text-gold" : "text-t2")}>{!star ? "Max" : starReady ? "Ready" : `${Math.min(inst.shards, star.shards)}/${star.shards}`}</span>
         </button>
+        {crownView && (
+          <button
+            className={cn("press flex flex-col items-center justify-center rounded-[14px] btn-raised px-3 shrink-0 min-w-11", h, next === "crown" && gold)}
+            onClick={() => c.openCrown(inst.instanceId)}
+            data-testid="crown-button"
+            data-crown={crownView.crown}
+            aria-label={crownView.cost === null ? `${crownView.ability.name}: fully crowned` : `Crown: ${crownView.ability.name}, crown ${crownView.crown + 1} for ${crownView.cost} Crowns${crownReady ? ", ready" : ""}`}
+          >
+            <span className={cn("t-label flex items-center gap-1.5", next === "crown" ? "text-gold-ink" : "text-t1")}>
+              {crownReady && next !== "crown" && <span className="h-1.5 w-1.5 rounded-full bg-gold" aria-hidden="true" />}
+              Crown
+            </span>
+            <span className={cn("t-caption tnum flex items-center gap-1", next === "crown" ? "text-gold-ink" : crownReady ? "text-gold" : "text-t2")}>
+              {crownView.cost === null ? (
+                "Max"
+              ) : (
+                <>
+                  <CurrencyGlyph kind="crown" size={5} className={next === "crown" ? "!text-gold-ink" : undefined} />
+                  {crownView.cost}
+                </>
+              )}
+            </span>
+          </button>
+        )}
         {def.evolution && (
           <button className={cn("press flex flex-col items-center justify-center rounded-[14px] btn-raised px-3 shrink-0 min-w-11", h, next === "evolve" && gold)} onClick={() => c.evolve(inst.instanceId)} title={evo.reasons.join(", ")} data-testid="evolve-button" aria-label={evo.possible ? "Evolve, ready" : `Evolve: ${evo.reasons.join(", ")}`}>
             <span className={cn("t-label flex items-center gap-1.5", next === "evolve" ? "text-gold-ink" : "text-t1")}>
