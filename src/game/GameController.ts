@@ -1699,6 +1699,8 @@ export class GameController {
   /** A boss's essence binds from its victory card, once the card has been read. */
   static readonly AUTO_BIND_CARD_DELAY = 1.6;
   static readonly AUTO_BIND_SUMMARY = 4;
+  /** A summary waits this long after its first bind, so a burst is said as one line. */
+  static readonly AUTO_BIND_GATHER = 1.5;
 
   private autoBindClock = 0;
   private autoBindNext = 0;
@@ -1706,6 +1708,7 @@ export class GameController {
   private readonly autoBindSeen = new Map<number, number>();
   private autoBindTally = { bound: 0, refused: 0, essence: 0, shards: 0 };
   private autoBindSaidAt = -Infinity;
+  private autoBindTallyFrom = 0;
 
   private autoBindStep(dt: number): void {
     const world = this.world;
@@ -1758,6 +1761,7 @@ export class GameController {
     this.objectiveEvent("binds", 1);
     const result = resolveExtraction(p, peek.summonId, this.rng.next(), { elite: peek.elite, bonus: computeModifiers(p).extractionBonus });
     const t = this.autoBindTally;
+    if (t.bound + t.refused === 0) this.autoBindTallyFrom = this.autoBindClock;
     if (!result.success) {
       world.failExtraction(orbId);
       t.refused += 1;
@@ -1779,7 +1783,7 @@ export class GameController {
   private sayAutoBind(now: boolean): void {
     const t = this.autoBindTally;
     if (t.bound + t.refused === 0) return;
-    if (!now && this.autoBindClock - this.autoBindSaidAt < GameController.AUTO_BIND_SUMMARY) return;
+    if (!now && (this.autoBindClock - this.autoBindSaidAt < GameController.AUTO_BIND_SUMMARY || this.autoBindClock - this.autoBindTallyFrom < GameController.AUTO_BIND_GATHER)) return;
     this.autoBindSaidAt = this.autoBindClock;
     const what = [t.bound ? `${t.bound} bound` : "", t.refused ? `${t.refused} refused` : ""].filter(Boolean).join(", ");
     const gain = [t.essence ? `+${fmt(t.essence)} essence` : "", t.shards ? `+${t.shards} shard${t.shards === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");

@@ -83,11 +83,15 @@ describe("auto-bind", () => {
     expect(c.world.orbs.filter((o) => !o.claimed)).toHaveLength(0);
     // Quiet: no reveal, no card; one summary line for the four.
     expect(c.uiStore.get().modal).toBeNull();
-    const lines = said.filter((t) => t.startsWith("Auto-bind:"));
-    expect(lines.length).toBeLessThanOrEqual(2);
-    expect(lines.join(" ")).toMatch(/bound/);
     run(c, 5);
-    expect(said.filter((t) => t.startsWith("Auto-bind:")).length, "at most one line every few seconds").toBeLessThanOrEqual(3);
+    const lines = said.filter((t) => t.startsWith("Auto-bind:"));
+    expect(lines, "a burst is one line").toEqual(["Auto-bind: 4 bound · +60 essence, +4 shards"]);
+    // More, soon after: the next line waits out the four seconds.
+    orb(c, "husk_blade");
+    run(c, 1.6);
+    expect(said.filter((t) => t.startsWith("Auto-bind:"))).toHaveLength(1);
+    run(c, 4);
+    expect(said.filter((t) => t.startsWith("Auto-bind:"))).toHaveLength(2);
   });
 
   it("is never a free success: a roll above the chance is refused, with a tap's pity and essence", async () => {
