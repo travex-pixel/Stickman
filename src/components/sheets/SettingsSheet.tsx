@@ -6,6 +6,7 @@ import { HoldConfirm } from "@/components/ui/HoldConfirm";
 import { Sheet, SheetHeader } from "@/components/ui/Sheet";
 import { Segment, Segmented } from "@/components/ui/Segmented";
 import type { VisualQuality } from "@/game/data/signatures";
+import type { DamageNumbersMode } from "@/game/data/monarch";
 import { useController, useProfileRef } from "@/hooks/useGame";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/cn";
@@ -32,6 +33,8 @@ export function SettingsSheet({ open }: { open: boolean }) {
           <Switch label="Keep screen on" detail="The screen stays awake while the game is open." value={s.keepAwake} onChange={(v) => c.updateSettings({ keepAwake: v })} />
           <Switch label="Reduced effects" detail="Less motion, shake and flashing." value={s.reducedEffects} onChange={(v) => c.updateSettings({ reducedEffects: v })} />
           <Quality value={s.visualQuality ?? "full"} drawn={c.visualQualityDrawn()?.drawn ?? null} onChange={(q) => c.updateSettings({ visualQuality: q })} />
+          <DamageNumbers value={s.damageNumbers ?? "all"} onChange={(m) => c.updateSettings({ damageNumbers: m })} />
+          <Switch label="Show frame rate" detail="Frames per second and the drawing quality in use, small, at the battlefield's edge." value={s.showFps} onChange={(v) => c.updateSettings({ showFps: v })} testId="setting-show-fps" />
           <Switch label="Diagnostics" value={s.diagnostics} onChange={(v) => c.updateSettings({ diagnostics: v })} />
           {s.diagnostics && <DiagLine />}
         </div>
@@ -75,9 +78,9 @@ function DiagLine() {
 }
 
 /** A 52px row: label (and one line of why) at the left, a jade iOS-style switch at the right. */
-function Switch({ label, detail, value, onChange }: { label: string; detail?: ReactNode; value: boolean; onChange: (v: boolean) => void }) {
+function Switch({ label, detail, value, onChange, testId }: { label: string; detail?: ReactNode; value: boolean; onChange: (v: boolean) => void; testId?: string }) {
   return (
-    <button className="press-fill flex w-full min-h-[52px] items-center gap-3 px-5 py-2 text-left shadow-[inset_0_-1px_0_var(--line)]" onClick={() => onChange(!value)} role="switch" aria-checked={value}>
+    <button className="press-fill flex w-full min-h-[52px] items-center gap-3 px-5 py-2 text-left shadow-[inset_0_-1px_0_var(--line)]" onClick={() => onChange(!value)} role="switch" aria-checked={value} data-testid={testId}>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="t-body text-t1">{label}</span>
         {detail && <span className="t-label text-t2">{detail}</span>}
@@ -120,6 +123,34 @@ function Quality({ value, drawn, onChange }: { value: VisualQuality; drawn: Visu
         {QUALITY.map((q) => (
           <Segment key={q.id} id={q.id} className="max-[359px]:px-2" data-testid={`quality-${q.id}`}>
             {q.label}
+          </Segment>
+        ))}
+      </Segmented>
+    </div>
+  );
+}
+
+const DAMAGE_NUMBERS: { id: DamageNumbersMode; label: string; detail: string }[] = [
+  { id: "all", label: "All", detail: "Every blow shows its number." },
+  { id: "big", label: "Big hits", detail: "Only the biggest blows show their numbers." },
+  { id: "off", label: "Off", detail: "No numbers over the fight." },
+];
+
+/** Which damage numbers the battlefield draws (the renderer reads the setting; the fight is the same). */
+function DamageNumbers({ value, onChange }: { value: DamageNumbersMode; onChange: (m: DamageNumbersMode) => void }) {
+  const cur = DAMAGE_NUMBERS.find((d) => d.id === value) ?? DAMAGE_NUMBERS[0]!;
+  return (
+    <div className="flex flex-col gap-1.5 px-5 py-2 shadow-[inset_0_-1px_0_var(--line)]" data-testid="damage-numbers">
+      <span className="flex min-w-0 flex-col">
+        <span className="t-body text-t1">Damage numbers</span>
+        <span className="t-label text-t2" data-testid="damage-numbers-detail">
+          {cur.detail}
+        </span>
+      </span>
+      <Segmented value={value} onChange={onChange} label="Damage numbers">
+        {DAMAGE_NUMBERS.map((d) => (
+          <Segment key={d.id} id={d.id} data-testid={`damage-numbers-${d.id}`}>
+            {d.label}
           </Segment>
         ))}
       </Segmented>

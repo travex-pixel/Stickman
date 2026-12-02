@@ -231,6 +231,10 @@ export class GameController {
   /** `quality`: the visual quality drawn, "(auto)" when the renderer stepped it down for slow frames. */
   readonly diagStore = new Store<{ fps: number; particles: number; entities: number; renderer: string; frameMs: number; quality?: string }>({ fps: 0, particles: 0, entities: 0, renderer: "", frameMs: 0, quality: "full" });
   private diagAccum = 0;
+  /** The frame-rate readout (Settings, "Show frame rate"): frames counted over the last second. */
+  readonly fpsStore = new Store<{ fps: number; quality: VisualQuality | null }>({ fps: 0, quality: null });
+  private fpsFrames = 0;
+  private fpsTime = 0;
   readonly audio = new AudioManager();
   readonly save = new IndexedDbSaveManager();
   world: World | null = null;
@@ -666,6 +670,17 @@ export class GameController {
       if (this.diagAccum >= 0.5 && this.profile.settings.diagnostics) {
         this.diagAccum = 0;
         this.diagStore.set({ fps: this.loop.fps, ...r.stats(), frameMs: Math.round(this.loop.frameMs * 10) / 10 });
+      }
+      if (this.profile.settings.showFps) {
+        // The average over the last whole second, and the drawing tier the renderer's governor
+        // uses now (read, never set: Settings' choice may have been stepped down for slow frames).
+        this.fpsFrames += 1;
+        this.fpsTime += dtReal;
+        if (this.fpsTime >= 1) {
+          this.fpsStore.set({ fps: Math.round(this.fpsFrames / this.fpsTime), quality: this.visualQualityDrawn()?.drawn ?? null });
+          this.fpsFrames = 0;
+          this.fpsTime = 0;
+        }
       }
     }
   }

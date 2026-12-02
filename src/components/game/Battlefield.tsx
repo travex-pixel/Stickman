@@ -17,6 +17,7 @@ export function Battlefield() {
   const c = useController();
   const hostRef = useRef<HTMLDivElement>(null);
   const showDiag = useProfile((p) => p.settings.diagnostics);
+  const showFps = useProfile((p) => p.settings.showFps);
   // Under a moment (a reveal, a victory) the field is the stage: the controls step aside.
   const moment = useUi((u) => !!u.modal && (MOMENT_KINDS as readonly string[]).includes(u.modal.kind) && !(u.modal.kind === "summon_reveal" && u.modal.outcome.kind !== "new"));
 
@@ -46,6 +47,7 @@ export function Battlefield() {
         <AbilityBar />
       </div>
       {showDiag && <Diagnostics />}
+      {showFps && <FpsReadout />}
     </section>
   );
 }
@@ -65,6 +67,25 @@ function Diagnostics() {
         {d.renderer}
         {d.quality ? ` · ${d.quality}` : ""}
       </div>
+    </div>
+  );
+}
+
+const TIER_WORD: Record<string, string> = { full: "full", balanced: "balanced", performance: "performance" };
+
+/**
+ * "Show frame rate": the last second's average and the drawing tier in use, in small quiet type at
+ * the field's right edge, level with the chain counter on the left: clear of the army row, the
+ * news line, the BIND pill and the abilities, and of the fight in the middle. It stays through a
+ * reveal or a victory (those are what a phone struggles with).
+ */
+function FpsReadout() {
+  const c = useController();
+  const d = useStore(c.fpsStore, (x) => x);
+  return (
+    <div className="pointer-events-none absolute right-3 top-[44%] z-30 flex flex-col items-end font-mono text-[10px] leading-[13px] text-t2 legible" data-testid="fps-readout" data-fps={d.fps} data-quality={d.quality ?? ""} aria-hidden="true">
+      <span className="tnum">{d.fps > 0 ? `${d.fps} fps` : "… fps"}</span>
+      {d.quality && <span>{TIER_WORD[d.quality] ?? d.quality}</span>}
     </div>
   );
 }
