@@ -17,7 +17,7 @@ import { againButton, awakeningLine, fightButton, keyLine, monarchParts, powerRo
 import { runMigrations } from "@/persistence/migrations";
 import { sanitizeProfile } from "@/persistence/SaveSchema";
 
-const OWNER = process.env.OWNER_SAVE ?? "/tmp/claude-0/-home-user-Stickman/d341d354-1307-54b4-989e-f41b5481c3b2/scratchpad/sig/review/owner-v14.json";
+const OWNER = process.env.OWNER_SAVE ?? "";
 
 function bind(p: Profile, defId: string, deployed = false): string {
   const id = `${defId}-${p.summons.collection.length}`;

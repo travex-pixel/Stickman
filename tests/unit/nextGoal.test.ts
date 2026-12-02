@@ -99,7 +99,7 @@ describe("the Next line", () => {
   });
 
   it("tells the owner's level-570 save to choose its weapon path", () => {
-    const file = process.env.OWNER_SAVE ?? "/tmp/claude-0/-home-user-Stickman/d341d354-1307-54b4-989e-f41b5481c3b2/scratchpad/sig/review/owner-v14.json";
+    const file = process.env.OWNER_SAVE ?? "";
     if (!existsSync(file)) return;
     const { raw } = runMigrations(JSON.parse(readFileSync(file, "utf8")), PROFILE_VERSION);
     const p = sanitizeProfile(raw).profile;
