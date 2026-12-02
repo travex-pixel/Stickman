@@ -1737,8 +1737,8 @@ menus decide nothing: every label and enabled state is read from `progression/mo
   tier is cleared, then with the keys left). `startReckoning` accepts a finished Reckoning's own card
   as well as farming, and keeps the farm stage to return to.
 - **In the fight** the HUD is a boss fight's: the boss bar, "Reckoning I" in the top bar (the word
-  small, as "Stage" is; "Tier I" under 360 px), and Retreat (two taps; it costs nothing)
-  where the quest pill sits; the mode pill steps aside. A Sovereign's second phase is said by name,
+  small, as "Stage" is; "Tier I" under 440 px, beside three currencies), and Retreat (two taps; it
+  costs nothing) where the quest pill sits; the mode pill steps aside. A Sovereign's second phase is said by name,
   at its gate too: "The Mirror Knight rises again. Phase two: Mirror Split." (it said "The Warden
   remembers its oath").
 - **Crowns** sit in the top bar after essence once there are any, or while a Reckoning (list, card,
