@@ -45,6 +45,7 @@ import { clearVoidCache } from "./signatures/skills/void";
 import type { EvolutionId, MasteryTier, SignatureId, SynergyId, VisualQuality } from "../data/signatures";
 import { DEATH_KNEEL } from "./rigs/Rig";
 import { SovereignDirector, type SovHost } from "./sovereigns/SovereignDirector";
+import { MonarchDirector, type MonarchHost } from "./monarch/MonarchDirector";
 import { buildSovScript, type SovActor } from "./sovereigns/driver";
 import { arenaFor, sovereignOf } from "./sovereigns/look";
 import { isSovereign, type SovereignArena, type SovereignMechanic } from "../data/sovereigns";
@@ -355,6 +356,11 @@ export class BattleRenderer implements ImpactHost {
   private readonly sovDark = new Container();
   private readonly sovGround = new Container();
   private readonly sovFx = new Container();
+  /** The Monarch update on the field (render/monarch/): Reckonings, crowned shadows, the Legion Strike, awakened paths. */
+  monarch!: MonarchDirector;
+  private readonly monGround = new Container();
+  private readonly monFx = new Container();
+  private readonly monScreen = new Container();
   /** The bodies' faint reflections on a mirror floor (the Mirror Knight's hall). */
   private readonly reflectLayer = new Container();
   /** Synthetic Sovereign mechanics on the live fight (development, `?debug=1`): the same events, dealing nothing. */
@@ -436,6 +442,7 @@ export class BattleRenderer implements ImpactHost {
     this.apex.prism.reduced = this.reduced;
     this.sig = new SignatureDirector(this.sigHost);
     this.sov = new SovereignDirector(this.sovHost);
+    this.monarch = new MonarchDirector(this.monarchHost);
     this.sig.setQuality(this.quality);
     this.sig.setReduced(this.reduced);
     this.sandbox = new Sandbox(
@@ -457,7 +464,7 @@ export class BattleRenderer implements ImpactHost {
       this.decalLayer.addChild(s);
       this.decalPool.push({ sprite: s, rx: 0, ry: 0, life: 0, total: 1, live: false });
     }
-    this.cameraLayer.addChild(this.reflectLayer, this.decalLayer, this.sovDark, this.sigGround, this.sovGround, this.groundFx, this.entityLayer, this.projectileLayer, this.orbLayer, this.trails.graphics, this.fxGraphics, this.apex.fx, this.sigFx, this.sovFx, this.particles.container, this.numbers.container, this.apex.prism.container, this.cinematicLayer);
+    this.cameraLayer.addChild(this.reflectLayer, this.decalLayer, this.sovDark, this.sigGround, this.sovGround, this.monGround, this.groundFx, this.entityLayer, this.projectileLayer, this.orbLayer, this.trails.graphics, this.fxGraphics, this.apex.fx, this.sigFx, this.sovFx, this.monFx, this.particles.container, this.numbers.container, this.apex.prism.container, this.cinematicLayer);
     this.entityLayer.sortableChildren = true;
     this.entityLayer.addChild(this.focusTicks);
     this.warriorMark.ellipse(0, 0, MARK_RX, MARK_RY).fill({ color: MARK_COLOR, alpha: 0.12 }).ellipse(0, 0, MARK_RX, MARK_RY).stroke({ width: 1.5, color: MARK_COLOR, alpha: 1 });
@@ -472,7 +479,7 @@ export class BattleRenderer implements ImpactHost {
     this.pulse.texture = vignette();
     this.pulse.tint = 0xcc3f4b;
     this.pulse.alpha = 0;
-    this.root.addChild(this.pulse, this.letterbox, this.chevrons, this.sandbox.root, this.flashRect);
+    this.root.addChild(this.pulse, this.letterbox, this.chevrons, this.monScreen, this.sandbox.root, this.flashRect);
     this.flashRect.blendMode = "add";
     this.resizeObs = new ResizeObserver(() => {
       // Repainting the watercolour layers is expensive; wait for the size to settle.
@@ -504,6 +511,7 @@ export class BattleRenderer implements ImpactHost {
     this.numbers?.destroy();
     this.apex?.destroy();
     this.sov?.destroy();
+    this.monarch?.destroy();
     this.sovDriver.clear();
     this.sig?.destroy();
     this.sandbox?.destroy();
@@ -553,6 +561,7 @@ export class BattleRenderer implements ImpactHost {
     // Every signature cast, mark and body modifier belongs to the old world.
     this.sig?.reset();
     this.sov?.reset();
+    this.monarch?.reset();
     this.sovDriver.clear();
     this.lastArt = null;
     this.sigDriver.clear();
@@ -844,6 +853,8 @@ export class BattleRenderer implements ImpactHost {
     this.sig.update(frozen ? 0 : wdt, dt);
     if (this.sovDriver.pending > 0) this.sovDriver.update(wdt);
     this.sov.update(frozen ? 0 : wdt, dt);
+    this.monarch.update(frozen ? 0 : wdt, dt);
+    this.impact.blade = this.monarch.bladeSparks;
     this.applySigMods();
     this.applySigFocus(world);
     this.syncWarriorMark(world);
@@ -1272,7 +1283,7 @@ export class BattleRenderer implements ImpactHost {
     const live = melee && !e.dead && ((e.state === "windup" && e.stateTime >= e.stateDuration - strikeWindow(e.stateDuration)) || e.state === "attack");
     if (live) {
       if (!v.trail) {
-        const color = isPlayer ? pathColor(this.world?.loadout.weaponPath ?? "none") : e.kind === "summon" ? speciesAccent(e.defId) : e.kind === "boss" ? 0xa9d0e6 : 0xd95a66;
+        const color = isPlayer ? this.monarch.blade(pathColor(this.world?.loadout.weaponPath ?? "none")) : e.kind === "summon" ? speciesAccent(e.defId) : e.kind === "boss" ? 0xa9d0e6 : 0xd95a66;
         v.trail = this.trails.acquire(e.id, color, isPlayer ? 0.95 : e.kind === "summon" ? 0.55 : 0.4, isPlayer);
       }
       if (v.trail) {
@@ -1291,6 +1302,7 @@ export class BattleRenderer implements ImpactHost {
     let spec = e.kind === "player" ? playerSpec(this.world?.loadout.weaponPath ?? "none") : e.kind === "summon" ? (this.sig.dress.get(e.id) ?? summonSpec(defId)) : enemySpec(defId);
     const affix = e.enemy?.elite;
     if (affix) spec = eliteSpec(spec, ELITES[affix].color);
+    if (this.monarch) spec = this.monarch.dress(e, spec);
     const rig = new Rig(spec);
     if (e.boss?.phase === 2) rig.setPhase(2);
     // The white impact copies of this kind are prepared now, not on the first blow.
@@ -2134,6 +2146,7 @@ export class BattleRenderer implements ImpactHost {
     // Signature casts first: a cast's stage exists before the hits it causes in the same batch.
     this.sig.handle(events);
     this.sov.handle(events);
+    this.monarch.handle(events);
     for (const e of events) {
       switch (e.type) {
         case "attack_swing": {
@@ -2475,7 +2488,7 @@ export class BattleRenderer implements ImpactHost {
     switch (ability) {
       case "arc_slash": {
         // A crescent that travels 140u and grows, white for two frames; the cut lingers on the ground.
-        const f = this.addFx("crescent", sx + facing * 18 * u, bodyY, 0.34, pathColor(this.world?.loadout.weaponPath ?? "none"));
+        const f = this.addFx("crescent", sx + facing * 18 * u, bodyY, 0.34, this.monarch.blade(pathColor(this.world?.loadout.weaponPath ?? "none")));
         if (f) {
           f.x2 = sx + facing * 158 * u;
           f.facing = facing;
@@ -3249,6 +3262,17 @@ export class BattleRenderer implements ImpactHost {
       this.eclipseColor = color;
     },
     playerSpec: () => playerSpec(this.world?.loadout.weaponPath ?? "none"),
+    label: (text, x, y, color) => this.numbers?.spawn(x, y, text, color, "word"),
+  };
+
+  private readonly monarchHost: MonarchHost = {
+    sig: this.sigHost,
+    kit: () => this.sig.kit,
+    mod: (id) => this.sig.mod(id),
+    entity: (id) => this.world?.entities.get(id),
+    view: () => this.world ?? null,
+    layers: { ground: this.monGround, fx: this.monFx, screen: this.monScreen },
+    screen: () => ({ w: this.width, h: this.height }),
     label: (text, x, y, color) => this.numbers?.spawn(x, y, text, color, "word"),
   };
 
