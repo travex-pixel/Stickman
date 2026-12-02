@@ -14,6 +14,7 @@ import { strikeWindow, swingVariant } from "./rigs/pose";
 import { ELITES } from "../data/elites";
 import { ParticleSystem } from "./Particles";
 import { DamageNumbers, fmtNum } from "./DamageNumbers";
+import type { DamageNumbersMode } from "../data/monarch";
 import { Background, backdropResolution } from "./Background";
 import { destroyTextures, hardCircle, shard, softCircle, spark, vignette } from "./textures";
 import { bossForStage, regionForStage } from "../data/regions";
@@ -161,6 +162,9 @@ const HOLD_SHUDDER_FADE = 0.045;
 /** The army's big bodies (bosses and vanguards) thin out when they stand in front of the warrior, within this many world units of him, by this much. */
 const BIG_ALLY_COVER = 52;
 const BIG_ALLY_VEIL = 0.5;
+/** A blow taken that costs this share of the warrior's health is major (kept by "big"), as is a heal of this share of its body's. */
+const TAKEN_MAJOR = 0.06;
+const HEAL_MAJOR = 0.1;
 /** A combo left alone this long (seconds) starts again from its first swing. */
 const COMBO_RESET = 0.9;
 const FURY_DIM_COLOR = 0x23262c;
@@ -232,6 +236,8 @@ export class BattleRenderer implements ImpactHost {
   private orbLayer = new Container();
   readonly particles = new ParticleSystem(420);
   private numbers!: DamageNumbers;
+  /** Which damage numbers show (Settings), kept until the pool exists. */
+  private numberMode: DamageNumbersMode = "all";
   private flashRect = new Graphics();
   private pulse = new Sprite();
   private letterbox = new Graphics();
@@ -395,6 +401,7 @@ export class BattleRenderer implements ImpactHost {
     host.appendChild(app.canvas);
     app.ticker.stop(); // the GameLoop drives rendering
     this.numbers = new DamageNumbers(32);
+    this.numbers.setMode(this.numberMode);
     this.apex = new ApexDirector(this.apexHost, this.entityLayer);
     this.apex.prism.reduced = this.reduced;
     this.sig = new SignatureDirector(this.sigHost);
@@ -590,6 +597,12 @@ export class BattleRenderer implements ImpactHost {
   }
 
   /** The interface covers the bottom of the battlefield (a tall sheet): lift the framing above it. */
+  /** Which damage numbers show (Settings): "all", "big" or "off". Visual only. */
+  setDamageNumbers(mode: DamageNumbersMode): void {
+    this.numberMode = mode;
+    this.numbers?.setMode(mode);
+  }
+
   setViewportInsets(insets: { bottom: number }): void {
     this.camera.setInsets(insets.bottom);
     this.sandbox?.layout(this.width, this.height, this.camera.insetBottom);
@@ -803,6 +816,12 @@ export class BattleRenderer implements ImpactHost {
     this.cameraLayer.rotation = o.rotation;
     this.syncView();
     this.camera.visible(this.vis);
+    // The figures are kept inside this frame's view (set before anything moves them this frame).
+    this.numbers.setBounds(this.vis.minX, this.vis.maxX, this.vis.minY, this.vis.maxY, this.camera.insetBottom);
+    this.numbers.setZoom(o.scale);
+    this.apex.prism.setBounds(this.vis.minX, this.vis.maxX, this.vis.minY, this.vis.maxY, this.camera.insetBottom);
+    this.apex.prism.setZoom(o.scale);
+    this.numbers.extraLive = this.apex.prism.liveCount;
     this.background?.setCamera((this.camera.cx - this.width / 2) / Math.max(1, this.width / 2));
     this.background?.setQuality(this.sig.drawnQuality);
     this.applySky(dt);
@@ -820,10 +839,6 @@ export class BattleRenderer implements ImpactHost {
     this.trails.update(fxDt);
     if (perf) this.sec(5);
     this.particles.update(fxDt);
-    this.numbers.setBounds(this.vis.minX, this.vis.maxX);
-    this.numbers.setZoom(o.scale);
-    this.apex.prism.setBounds(this.vis.minX, this.vis.maxX);
-    this.apex.prism.setZoom(o.scale);
     if (this.numbers.tallyOn) {
       this.camera.unproject(this.width * TALLY_SCREEN_X, TALLY_SCREEN_Y, this.pt);
       this.numbers.placeTally(this.pt.x, this.pt.y);
@@ -2054,7 +2069,13 @@ export class BattleRenderer implements ImpactHost {
               // Stormcrown's forks: their figures are the bolt's light, not each a rainbow (the lead's is).
               const fork = stormBatch && ax.prismatic && !e.heavy;
               this.apex.figure(target.id, e.amount, e.crit, fork ? NO_PRISM : ax, this.pt.x, this.pt.y - 6, halfW, dir, fork ? 0xd9d0ff : col, e.crit ? "crit" : "normal");
-            } else this.numbers.hit(this.pt.x, this.pt.y - 6, halfW, dir, fmtNum(e.amount), col, taken ? "taken" : e.crit ? "crit" : "normal", !taken);
+            } else {
+              // The army's blows, and those taken: small ones fold into one total per body. A crit,
+              // a heavy blow, the boss's blows and a blow that takes a real share of the warrior's
+              // health are major (the "big" choice keeps them).
+              const major = e.crit || e.heavy || src?.kind === "boss" || (taken && e.amount >= world.player.stats.maxHp * TAKEN_MAJOR);
+              this.numbers.hit(this.pt.x, this.pt.y - 6, halfW, dir, fmtNum(e.amount), col, taken ? "taken" : e.crit ? "crit" : "normal", !taken, undefined, false, { target: target.id, amount: e.amount, kind: major ? "major" : "minor" });
+            }
           }
           break;
         }
@@ -2065,7 +2086,8 @@ export class BattleRenderer implements ImpactHost {
             this.pt.x = this.sx(e.pos.x);
             this.pt.y = this.sy(e.pos.y) - 50 * u;
           }
-          this.numbers.spawn(this.pt.x, this.pt.y - 6, `+${fmtNum(e.amount)}`, 0x5ecaa8, "heal");
+          // A body's heals fold into one rising total; one worth a real share of its health is major.
+          this.numbers.heal(e.targetId, e.amount, this.pt.x, this.pt.y - 6, !!t && e.amount >= t.stats.maxHp * HEAL_MAJOR);
           this.particles.emit({ x: this.pt.x, y: this.pt.y + 20, count: this.reduced ? 6 : 14, texture: softCircle(), color: 0x8fe0c4, speed: [20, 60], angle: [-Math.PI * 0.9, -Math.PI * 0.1], life: [0.5, 0.9], scale: [0.2, 0.45], alpha: 0.9 });
           break;
         }
@@ -2253,7 +2275,7 @@ export class BattleRenderer implements ImpactHost {
           if (!t) break;
           const sx = this.sx(t.pos.x) + t.facing * 14 * u;
           const sy = this.sy(t.pos.y) - CHEST * this.figureScale(t.pos.y);
-          if (Math.random() < 0.5) this.numbers.spawn(sx, sy, "Blocked", 0xb8b2a4, "label");
+          if (Math.random() < 0.5) this.numbers.spawn(sx, sy, "Blocked", 0xb8b2a4, "label", "chatter");
           this.particles.emit({ x: sx, y: sy + 10, count: 4, texture: spark(), color: 0xe8e2d4, speed: [60, 140], angle: t.facing === 1 ? [-0.6, 0.6] : [Math.PI - 0.6, Math.PI + 0.6], life: [0.1, 0.22], scale: [0.3, 0.6], endScale: 0.1, alignToVelocity: true });
           break;
         }
@@ -2323,7 +2345,7 @@ export class BattleRenderer implements ImpactHost {
         const lv = this.views.get(lead.id);
         const halfW = (lv ? lv.rig.top * 0.2 : 16) * this.figureScale(lead.pos.y);
         const dir = lead.pos.x >= world.player.pos.x ? 1 : -1;
-        this.numbers.hit(this.pt.x, this.pt.y - 6, halfW, dir, fmtNum(this.furyLeadSum), this.furyLeadCrit ? 0xdab86c : 0xf3f0e9, this.furyLeadCrit ? "crit" : "normal", true, FURY_NUMBER_LIFE);
+        this.numbers.hit(this.pt.x, this.pt.y - 6, halfW, dir, fmtNum(this.furyLeadSum), this.furyLeadCrit ? 0xdab86c : 0xf3f0e9, this.furyLeadCrit ? "crit" : "normal", true, FURY_NUMBER_LIFE, false, { amount: this.furyLeadSum, kind: "major" });
       }
       this.furyLeadSum = 0;
       this.furyLeadCrit = false;

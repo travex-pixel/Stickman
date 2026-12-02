@@ -1,0 +1,192 @@
+import { SUFFIXES, fmt } from "@/lib/format";
+import type { DamageNumbersMode } from "../data/monarch";
+
+/**
+ * Battlefield clarity: the rules that keep the warrior and the damage figures readable in a crowded
+ * late-game fight. Pure (no Pixi), so the renderer and its tests share them. Visual only: the
+ * simulation never reads any of it.
+ */
+
+// ---------------------------------------------------------------------------------------------
+// Figures: the formatter
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * A damage figure in at most four significant characters: whole numbers up to 9999, then three
+ * significant digits and a suffix from the interface's own list (12.3K, 4.25B, 812T, 1.20Qa), in
+ * the interface formatter's form. Rounded to three digits before the suffix is chosen, so 999,950
+ * reads 1.00M (never "1000K") and no float drift turns 1e23 into "100.0Sx".
+ */
+export function fmtDamage(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return "0";
+  if (n < 9999.5) return `${Math.round(n)}`;
+  // Three significant digits as an integer (100 to 999) and the power of ten of the first.
+  let e = Math.floor(Math.log10(n));
+  let m = Math.round(n / Math.pow(10, e - 2));
+  if (m >= 1000) {
+    m = Math.round(m / 10);
+    e += 1;
+  } else if (m < 100) {
+    m *= 10;
+    e -= 1;
+  }
+  const tier = Math.floor(e / 3);
+  // Past the named suffixes the interface's own form (scientific) applies.
+  if (tier >= SUFFIXES.length) return fmt(n);
+  const lead = e - tier * 3;
+  const d = `${m}`;
+  const body = lead === 0 ? `${d[0]}.${d.slice(1)}` : lead === 1 ? `${d.slice(0, 2)}.${d[2]}` : d;
+  return body + SUFFIXES[tier];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Figures: which show in each mode
+// ---------------------------------------------------------------------------------------------
+
+/** What a figure or word is, for the Settings choice of which to show. */
+export type FigureKind =
+  /** An ordinary blow: the army's, the warrior's plain swings, a foe's on a soldier. */
+  | "minor"
+  /** A crit, an ability's or heavy blow, a signature skill's, a prismatic Apex blow, the boss's. */
+  | "major"
+  /** A heal. `major` heals (a real share of health) show in "big". */
+  | "heal"
+  | "heal_major"
+  /** A running total (the Ascendant Fury's). */
+  | "tally"
+  /** A word that says what happened (Perfect, Guard broken, BREAK, an ability's name, Refused). */
+  | "word"
+  /** A word that is chatter (Blocked, on any guarded blow). */
+  | "chatter";
+
+/**
+ * - "all": everything, small blows merged per target.
+ * - "big": crits, abilities and heavy blows, signature skills, prismatic blows, the boss's blows
+ *   and big heals; the running total; every word.
+ * - "off": no figures at all (heals included: the health bar shows them); the words that say what
+ *   happened stay, since they carry what a number cannot. Blocked, which repeats on every guarded
+ *   blow, goes.
+ */
+export function admits(mode: DamageNumbersMode, kind: FigureKind): boolean {
+  if (mode === "all") return true;
+  if (mode === "big") return kind !== "minor" && kind !== "heal";
+  return kind === "word";
+}
+
+// ---------------------------------------------------------------------------------------------
+// Figures: merging, size by importance, the on-screen cap
+// ---------------------------------------------------------------------------------------------
+
+/** Small blows on one body within this long (seconds since the last added) fold into one total. */
+export const MERGE_WINDOW = 0.42;
+/** A merged total is not extended past this age (seconds): a new figure starts after it. */
+export const MERGE_MAX_AGE = 1.1;
+
+/** What merging needs to know of a live figure. */
+export interface MergeCandidate {
+  target: number;
+  /** Figure class: only the same class folds together (a crit never into a plain total). */
+  group: string;
+  /** Seconds since the figure was shown, and since a blow was last added to it. */
+  age: number;
+  since: number;
+  /** Folds allowed (plain blows and blows taken); crits, signature and echo figures keep their own. */
+  mergeable: boolean;
+}
+
+/** Whether a new small blow on `target` folds into `c`. */
+export function canMerge(c: MergeCandidate, target: number, group: string): boolean {
+  return c.mergeable && target >= 0 && c.target === target && c.group === group && c.since <= MERGE_WINDOW && c.age <= MERGE_MAX_AGE;
+}
+
+/**
+ * Size by importance: a figure's scale against the recent run of figures of its group (the log of
+ * its value against a moving reference). A blow ten times the recent ones reads about a fifth
+ * larger, a tenth of them a fifth smaller, within [SIZE_MIN, SIZE_MAX].
+ */
+export const SIZE_MIN = 0.8;
+export const SIZE_MAX = 1.28;
+const SIZE_SLOPE = 0.2;
+/** The reference follows recent figures with this time constant (seconds). */
+const REF_TAU = 2.5;
+
+export class ImportanceRef {
+  private ref = NaN;
+  private t = 0;
+
+  /** The scale for a figure of value `amount` (does not move the reference). */
+  scale(amount: number): number {
+    if (!(amount > 0) || Number.isNaN(this.ref)) return 1;
+    const s = 1 + SIZE_SLOPE * (Math.log10(amount) - this.ref);
+    return s < SIZE_MIN ? SIZE_MIN : s > SIZE_MAX ? SIZE_MAX : s;
+  }
+
+  /** Feed a figure's value at time `now` (seconds). */
+  note(amount: number, now: number): void {
+    if (!(amount > 0)) return;
+    const l = Math.log10(amount);
+    if (Number.isNaN(this.ref)) this.ref = l;
+    else {
+      const dt = Math.max(0, now - this.t);
+      // At least a small step per figure, so a burst moves it even within one frame.
+      const k = Math.max(0.08, 1 - Math.exp(-dt / REF_TAU));
+      this.ref += (l - this.ref) * k;
+    }
+    this.t = now;
+  }
+
+  get value(): number {
+    return this.ref;
+  }
+}
+
+/**
+ * Most figures on screen at once (damage and heals; words have their own few). Past it, the least
+ * important figure gives way, or the new one is not shown when it is the least important.
+ */
+export const MAX_FIGURES = 8;
+export const MAX_WORDS = 4;
+
+/** A live figure's standing for the cap: higher stays. */
+export function rank(importance: number, age: number, life: number): number {
+  // Importance first; among equals, the figure further through its life goes first.
+  return importance - (life > 0 ? Math.min(1, age / life) * 0.5 : 0);
+}
+
+/** Importance of a figure: its size class plus its kind (a crit, a signature, a blow taken). */
+export function importance(scale: number, crit: boolean, own: boolean, taken: boolean): number {
+  return scale + (crit ? 0.4 : 0) + (own ? 0.8 : 0) + (taken ? 0.6 : 0);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Figures: never off screen
+// ---------------------------------------------------------------------------------------------
+
+/** The view in the figures' own coordinates, and its margins in screen px. */
+export interface ViewBox {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+/** Margins from the view's edges, in screen px: the sides, the status bar at the top, the bottom. */
+export const EDGE_MARGIN = 8;
+export const TOP_MARGIN = 46;
+export const BOTTOM_MARGIN = 10;
+
+/**
+ * Keep a figure of half-size (hw, hh) centred at (x, y) inside `view`, `zoom` screen px per unit,
+ * the bottom lifted by `insetBottom` screen px (a sheet over the field). A figure wider than the
+ * view is centred. Writes the result into `out`.
+ */
+export function clampInto(x: number, y: number, hw: number, hh: number, view: ViewBox, zoom: number, insetBottom: number, out: { x: number; y: number }): { x: number; y: number } {
+  const z = zoom > 0 ? zoom : 1;
+  const x0 = view.minX + EDGE_MARGIN / z + hw;
+  const x1 = view.maxX - EDGE_MARGIN / z - hw;
+  const y0 = view.minY + TOP_MARGIN / z + hh;
+  const y1 = view.maxY - (BOTTOM_MARGIN + insetBottom) / z - hh;
+  out.x = x0 > x1 ? (view.minX + view.maxX) / 2 : x < x0 ? x0 : x > x1 ? x1 : x;
+  out.y = y0 > y1 ? (y0 + y1) / 2 : y < y0 ? y0 : y > y1 ? y1 : y;
+  return out;
+}

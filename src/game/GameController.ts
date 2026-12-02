@@ -396,6 +396,7 @@ export class GameController {
       this.renderer = renderer;
       renderer.setReducedEffects(this.reducedEffects());
       renderer.setVisualQuality(this.profile.settings.visualQuality ?? "full");
+      renderer.setDamageNumbers(this.profile.settings.damageNumbers ?? "all");
       if (this.world) renderer.setWorld(this.world);
       void this.drainPortraits();
     } catch (err) {
@@ -2844,6 +2845,7 @@ export class GameController {
     this.audio.setVolumes(p.settings.music, p.settings.sfx);
     this.renderer?.setReducedEffects(this.reducedEffects());
     if (patch.visualQuality) this.renderer?.setVisualQuality(patch.visualQuality);
+    if (patch.damageNumbers) this.renderer?.setDamageNumbers(patch.damageNumbers);
     this.audio.setReduced(this.reducedEffects());
     this.commit();
   }

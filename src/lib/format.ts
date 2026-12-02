@@ -1,4 +1,4 @@
-const SUFFIXES = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"];
+export const SUFFIXES = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"];
 
 /** Compact numbers for a phone screen: 1234 -> 1.23K, 5390000 -> 5.39M. */
 export function fmt(n: number): string {

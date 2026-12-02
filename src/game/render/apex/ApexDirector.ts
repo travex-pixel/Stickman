@@ -290,6 +290,8 @@ export class ApexDirector {
    * echo that jumped to another body starts a figure there in the echo's colour.
    */
   figure(targetId: number, amount: number, crit: boolean, apex: ApexHitFields, x: number, y: number, halfW: number, dir: number, color: number, style: NumberStyle): void {
+    // Damage numbers off (Settings): no figure of any kind, prismatic ones included.
+    if (this.host.numbers().mode === "off") return;
     const now = this.now;
     const echo = apex.echo ?? 0;
     const prismatic = apex.prismatic === true;
@@ -304,6 +306,7 @@ export class ApexDirector {
         const markColor = echo === 2 ? STORM_VIOLET : STORM_BLUE;
         if (prismatic && !rec.prism) {
           this.host.numbers().drop(rec.handle);
+          this.host.numbers().makeRoom();
           rec.prism = true;
           rec.handle = this.prism.show(rec.x, rec.y, halfW, dir, fmtNum(rec.sum), mark, this.stacker);
           this.merged += 1;
@@ -326,7 +329,9 @@ export class ApexDirector {
     rec.y = y;
     const echoColor = echo === 2 ? 0xe8e0ff : echo === 1 ? 0xd6e6ff : color;
     rec.color = echoColor;
-    rec.handle = prismatic ? this.prism.show(x, y, halfW, dir, fmtNum(amount), "", this.stacker) : this.host.numbers().hit(x, y, halfW, dir, fmtNum(amount), crit ? color : echoColor, style, true);
+    if (prismatic) this.host.numbers().makeRoom();
+    // A plain swing's figure is minor ("big" leaves it out); a crit and a prismatic blow are major.
+    rec.handle = prismatic ? this.prism.show(x, y, halfW, dir, fmtNum(amount), "", this.stacker) : this.host.numbers().hit(x, y, halfW, dir, fmtNum(amount), crit ? color : echoColor, style, true, undefined, false, { amount, kind: crit ? "major" : "minor" });
   }
 
   /** Prismatic figures stack with the ordinary ones. */

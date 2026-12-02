@@ -3,13 +3,17 @@ import { easeOutCubic } from "../anim/ease";
 import { mix } from "../colors";
 import { numeralFont } from "../DamageNumbers";
 import { softCircle } from "../textures";
+import { clampInto, type ViewBox } from "../clarity";
 import { spectrum } from "./spectrum";
 
 /** Glyphs the prismatic figure can show (figures, their suffixes and the echo mark). */
-const CHARS = "0123456789.KMBT×";
+const CHARS = "0123456789.KMBTQaiSxpOcNoDe×";
 /** Atlas size of a glyph, and its dark edge (both in atlas px). */
 const ATLAS = 64;
 const EDGE = 5.5;
+/** A glyph cell's padding and height in the atlas (its drawn size, for keeping it in view). */
+const CELL_PAD = EDGE + 3;
+const CELL_H = Math.ceil(ATLAS * 1.25 + CELL_PAD * 2);
 /** Screen size of the figure (a crit is 44px), and of its echo mark. */
 export const PRISM_SIZE = 46;
 const MARK_SCALE = 0.5;
@@ -59,8 +63,9 @@ export class PrismNumbers {
   private readonly glyphMap = new Map<string, Glyph>();
   private readonly pool: Fig[] = [];
   private zoom = 1;
-  private minX = -Infinity;
-  private maxX = Infinity;
+  private readonly view: ViewBox = { minX: -Infinity, maxX: Infinity, minY: -Infinity, maxY: Infinity };
+  private insetBottom = 0;
+  private readonly clampPt = { x: 0, y: 0 };
   private atlas: Texture | null = null;
   reduced = false;
 
@@ -93,8 +98,8 @@ export class PrismNumbers {
     if (!ctx) return;
     const font = `700 ${ATLAS}px ${numeralFont()}`;
     ctx.font = font;
-    const pad = EDGE + 3;
-    const cellH = Math.ceil(ATLAS * 1.25 + pad * 2);
+    const pad = CELL_PAD;
+    const cellH = CELL_H;
     const advs: number[] = [];
     let total = 0;
     for (const ch of CHARS) {
@@ -140,9 +145,14 @@ export class PrismNumbers {
     this.zoom = z > 0 ? z : 1;
   }
 
-  setBounds(minX: number, maxX: number): void {
-    this.minX = minX;
-    this.maxX = maxX;
+  /** The visible view (base px) and the screen px a sheet covers at its foot: figures stay inside. */
+  setBounds(minX: number, maxX: number, minY = -Infinity, maxY = Infinity, insetBottom = 0): void {
+    const v = this.view;
+    v.minX = minX;
+    v.maxX = maxX;
+    v.minY = minY;
+    v.maxY = maxY;
+    this.insetBottom = insetBottom;
   }
 
   get liveCount(): number {
@@ -262,9 +272,10 @@ export class PrismNumbers {
     const bump = f.bump > 0 ? 1 + 0.12 * (f.bump / 0.09) : 1;
     const s = ((PRISM_SIZE / ATLAS) * pop * bump) / this.zoom;
     f.holder.scale.set(s);
-    if (this.maxX > this.minX) {
-      const half = (f.width * s) / 2 + 10 / this.zoom;
-      f.holder.x = Math.min(this.maxX - half, Math.max(this.minX + half, f.holder.x));
+    if (this.view.maxX > this.view.minX) {
+      // The glyphs inside the view with a margin (the soft bloom behind them may spill).
+      const p = clampInto(f.holder.x, f.holder.y, ((f.width + CELL_PAD * 2 + ATLAS * 0.1) * s) / 2, (CELL_H * s) / 2, this.view, this.zoom, this.insetBottom, this.clampPt);
+      f.holder.position.set(p.x, p.y);
     }
     const k = 1 - f.life / LIFE;
     f.holder.alpha = k > 0.65 ? 1 - easeOutCubic((k - 0.65) / 0.35) : 1;

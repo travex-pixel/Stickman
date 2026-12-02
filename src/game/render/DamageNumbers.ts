@@ -1,5 +1,7 @@
 import { BitmapText, Container } from "pixi.js";
 import { easeOutCubic } from "./anim/ease";
+import type { DamageNumbersMode } from "../data/monarch";
+import { MAX_FIGURES, MAX_WORDS, ImportanceRef, admits, canMerge, clampInto, fmtDamage, importance, rank, type FigureKind, type ViewBox } from "./clarity";
 
 /** The static numeral cut (Instrument Sans, width 78, weight 700), shipped under public/fonts. */
 export const NUMERAL_FAMILY = "Ascend Numerals";
@@ -25,7 +27,7 @@ const POP_TIME = 0.08;
 /** The running total: serif numerals rasterised at this size, shown at TALLY_SIZE screen px. */
 const TALLY_BASE = 56;
 const TALLY_SIZE = 40;
-const TALLY_CHARS = "0123456789.KMBT";
+const TALLY_CHARS = "0123456789.KMBTQaiSxpOcNoDe";
 /** Seconds the closed total holds before it fades. */
 const TALLY_HOLD = 0.9;
 /** Numbers that land together within this long stack upward instead of overlapping. */
@@ -59,6 +61,28 @@ interface Num {
   avoid: boolean;
   /** A figure of the signature skill in focus: never quieted by it. */
   own: boolean;
+  /** What it is, for the Settings choice (a mode change hides those it no longer admits). */
+  kind: FigureKind;
+  /** The body it is about (-1: none), its merge class, and whether small blows may fold into it. */
+  target: number;
+  group: string;
+  mergeable: boolean;
+  /** Its running value, and seconds since a blow was last added. */
+  sum: number;
+  since: number;
+  /** Scale by importance (against the recent figures), and its standing for the cap. */
+  weight: number;
+  imp: number;
+}
+
+/** What the renderer knows of a damage figure beyond its text (for merging, sizing and the mode). */
+export interface FigureInfo {
+  /** The body struck (merging folds small blows on one body). */
+  target?: number;
+  /** The value (sizing by importance, and the merged total). */
+  amount?: number;
+  /** Its class for the Settings choice; by default a crit or a signature's figure is major. */
+  kind?: FigureKind;
 }
 
 interface Recent {
@@ -83,8 +107,6 @@ let numeralFamily = "";
 export class DamageNumbers {
   readonly container = new Container();
   private pool: Num[] = [];
-  private minX = -Infinity;
-  private maxX = Infinity;
   private zoom = 1;
   private now = 0;
   private readonly recent: Recent[] = [];
@@ -92,6 +114,20 @@ export class DamageNumbers {
   private readonly labelAdv = new Map<string, number>();
   /** Share of opacity taken from other figures while a signature skill holds the focus (0 to 1). */
   private quiet = 0;
+  /** Which figures show (Settings): all, the big ones, or none. */
+  private shown: DamageNumbersMode = "all";
+  /** The recent run of figures, per group, that sizes a new one by importance. */
+  private readonly refDealt = new ImportanceRef();
+  private readonly refTaken = new ImportanceRef();
+  private readonly refHeal = new ImportanceRef();
+  /** The view (base px), the bottom inset (screen px): every figure is kept inside it. */
+  private readonly view: ViewBox = { minX: -Infinity, maxX: Infinity, minY: -Infinity, maxY: Infinity };
+  private insetBottom = 0;
+  private readonly clampPt = { x: 0, y: 0 };
+  /** Figures shown outside this pool (the prismatic ones), counted against the cap. */
+  extraLive = 0;
+  /** Diagnostics: blows folded into a live figure, figures not shown (mode or cap), figures cut short by the cap. */
+  readonly counters = { merged: 0, refused: 0, evicted: 0 };
   private numH = BASE;
   private labelH = LABEL_BASE;
   /** The warrior's box in base px; numbers are kept out of it. */
@@ -147,7 +183,7 @@ export class DamageNumbers {
       holder.addChild(text, suffix, mark, label);
       holder.visible = false;
       this.container.addChild(holder);
-      this.pool.push({ holder, text, label, suffix, mark, gen: 0, bump: 0, life: 0, total: 1, age: 0, vx: 0, vy: 0, gravity: 0, active: false, size: 1, style: "normal", w: 0, h: 0, dir: 1, avoid: false, own: false });
+      this.pool.push({ holder, text, label, suffix, mark, gen: 0, bump: 0, life: 0, total: 1, age: 0, vx: 0, vy: 0, gravity: 0, active: false, size: 1, style: "normal", w: 0, h: 0, dir: 1, avoid: false, own: false, kind: "minor", target: -1, group: "", mergeable: false, sum: 0, since: 0, weight: 1, imp: 0 });
     }
     this.prewarm(numStyle, labelStyle);
     const serif = serifFamily();
@@ -162,8 +198,26 @@ export class DamageNumbers {
     this.container.addChild(this.tallyHolder);
   }
 
+  /** Which figures show (Settings). Figures on screen that the new choice leaves out go at once. */
+  setMode(mode: DamageNumbersMode): void {
+    if (mode === this.shown) return;
+    this.shown = mode;
+    for (const n of this.pool) {
+      if (n.active && !admits(mode, n.kind)) {
+        n.active = false;
+        n.holder.visible = false;
+      }
+    }
+    if (!admits(mode, "tally")) this.tallyReset();
+  }
+
+  get mode(): DamageNumbersMode {
+    return this.shown;
+  }
+
   /** Add to the running total (opening it when closed), popping it. */
   tallyAdd(amount: number, color: number): void {
+    if (!admits(this.shown, "tally")) return;
     const t = this.tallyState;
     if (!t.on || t.closed) {
       t.on = true;
@@ -210,7 +264,7 @@ export class DamageNumbers {
     t.age += dt;
     // Count up toward the value rather than jump to it.
     if (t.shown < t.value) t.shown = Math.min(t.value, t.shown + Math.max(1, (t.value - t.shown) * Math.min(1, dt * 18)));
-    const text = fmtNum(t.shown);
+    const text = fmtDamage(t.shown);
     if (this.tallyText.text !== text) this.tallyText.text = text;
     const popFrom = t.closed ? 1.6 : 1.18;
     const popTime = t.closed ? 0.22 : POP_TIME;
@@ -263,10 +317,18 @@ export class DamageNumbers {
     return w;
   }
 
-  /** The visible horizontal span (base px): numbers near an edge are nudged back into view. */
-  setBounds(minX: number, maxX: number): void {
-    this.minX = minX;
-    this.maxX = maxX;
+  /**
+   * The visible view (base px) and the screen px a sheet covers at its foot: every figure is kept
+   * inside it with a margin (clarity.ts, `clampInto`), whatever pushed it (its drift, the stack, the
+   * warrior's box). Without a vertical span only the sides are kept.
+   */
+  setBounds(minX: number, maxX: number, minY = -Infinity, maxY = Infinity, insetBottom = 0): void {
+    const v = this.view;
+    v.minX = minX;
+    v.maxX = maxX;
+    v.minY = minY;
+    v.maxY = maxY;
+    this.insetBottom = insetBottom;
   }
 
   /** The camera zoom, cancelled so numbers keep their screen size. */
@@ -290,10 +352,37 @@ export class DamageNumbers {
    * `life` (real seconds) shortens it, for a quick run of blows like the Ascendant Fury's. `own`
    * marks a signature skill's figure, which the skill's focus never quiets.
    */
-  hit(x: number, y: number, halfW: number, dir: number, value: string, color: number, style: NumberStyle, avoid = true, life?: number, own = false): number {
-    const n = this.take();
+  hit(x: number, y: number, halfW: number, dir: number, value: string, color: number, style: NumberStyle, avoid = true, life?: number, own = false, info?: FigureInfo): number {
+    const amount = info?.amount ?? 0;
+    const kind: FigureKind = info?.kind ?? (own || style === "crit" ? "major" : "minor");
+    if (!admits(this.shown, kind)) {
+      this.counters.refused += 1;
+      return -1;
+    }
+    const target = info?.target ?? -1;
+    const group = style === "taken" ? "taken" : style === "crit" ? "crit" : own ? "own" : "plain";
+    const ref = style === "taken" ? this.refTaken : this.refDealt;
+    const weight = ref.scale(amount);
+    if (amount > 0) ref.note(amount, this.now);
+    // A small blow on a body whose figure is still fresh folds into it: one running total.
+    const mergeable = amount > 0 && target >= 0 && !own && life === undefined && (style === "normal" || style === "taken");
+    if (mergeable) {
+      const m = this.mergeInto(target, group, amount);
+      if (m >= 0) return m;
+    }
+    const imp = importance(weight, style === "crit", own, style === "taken");
+    const n = this.admit(imp, false);
     if (!n) return -1;
     this.fill(n, value, color, style);
+    n.kind = kind;
+    n.target = target;
+    n.group = group;
+    n.mergeable = mergeable;
+    n.sum = amount;
+    n.since = 0;
+    n.weight = weight;
+    n.imp = imp;
+    n.size *= weight;
     n.own = own;
     if (life !== undefined) {
       n.total = life;
@@ -323,6 +412,7 @@ export class DamageNumbers {
     const n = this.pool[handle % 64];
     if (!n || !n.active || n.gen !== Math.floor(handle / 64) || n.style === "label") return false;
     n.text.text = value;
+    n.mergeable = false;
     n.mark.text = mark;
     n.mark.tint = markColor;
     n.mark.visible = mark.length > 0;
@@ -369,11 +459,27 @@ export class DamageNumbers {
   /** Figures started since the counter was last read (for the readability measurement). */
   spawned = 0;
 
-  /** A free-floating figure or word at (x, y), rising (heals, labels, call-outs). */
-  spawn(x: number, y: number, value: string, color: number, style: NumberStyle = "normal"): void {
-    const n = this.take();
+  /**
+   * A free-floating figure or word at (x, y), rising (heals, labels, call-outs). `kind` places it
+   * for the Settings choice: by default words are kept everywhere and figures are minor.
+   */
+  spawn(x: number, y: number, value: string, color: number, style: NumberStyle = "normal", kind?: FigureKind): void {
+    const word = style === "label" || style === "word";
+    const k: FigureKind = kind ?? (word ? "word" : style === "heal" ? "heal" : "minor");
+    if (!admits(this.shown, k)) {
+      this.counters.refused += 1;
+      return;
+    }
+    const n = this.admit(word ? 2 : 1, word);
     if (!n) return;
     this.fill(n, value, color, style);
+    n.kind = k;
+    n.target = -1;
+    n.group = "";
+    n.mergeable = false;
+    n.sum = 0;
+    n.weight = 1;
+    n.imp = word ? 2 : 1;
     n.own = false;
     n.dir = 0;
     n.avoid = style !== "taken";
@@ -381,7 +487,132 @@ export class DamageNumbers {
     n.vy = style === "word" ? -36 : style === "label" ? -40 : -60;
     n.gravity = style === "word" ? 0 : 40;
     this.place(n, x, y);
-    if (style === "label" || style === "word") this.unstack(n);
+    if (word) this.unstack(n);
+  }
+
+  /**
+   * A heal on a body: a rising "+figure" that folds the body's heals within the merge window into
+   * one total. `major` (a real share of its health) keeps it in the "big" choice.
+   */
+  heal(target: number, amount: number, x: number, y: number, major: boolean): void {
+    const kind: FigureKind = major ? "heal_major" : "heal";
+    if (!admits(this.shown, kind)) {
+      this.counters.refused += 1;
+      return;
+    }
+    const weight = this.refHeal.scale(amount);
+    this.refHeal.note(amount, this.now);
+    for (const n of this.pool) {
+      if (!n.active || n.style !== "heal" || !canMerge(n, target, "heal")) continue;
+      n.sum += amount;
+      this.retext(n, `+${fmtDamage(n.sum)}`, this.refHeal.scale(n.sum));
+      this.counters.merged += 1;
+      return;
+    }
+    const n = this.admit(importance(weight, false, false, false), false);
+    if (!n) return;
+    this.fill(n, `+${fmtDamage(amount)}`, 0x5ecaa8, "heal");
+    n.kind = kind;
+    n.target = target;
+    n.group = "heal";
+    n.mergeable = target >= 0;
+    n.sum = amount;
+    n.since = 0;
+    n.weight = weight;
+    n.imp = importance(weight, false, false, false);
+    n.size *= weight;
+    n.own = false;
+    n.dir = 0;
+    n.avoid = true;
+    n.vx = 0;
+    n.vy = -60;
+    n.gravity = 40;
+    this.place(n, x, y);
+  }
+
+  /** Fold a small blow into a fresh figure on the same body; its handle, or -1 when there is none. */
+  private mergeInto(target: number, group: string, amount: number): number {
+    for (let i = 0; i < this.pool.length; i++) {
+      const n = this.pool[i]!;
+      if (!n.active || !canMerge(n, target, group)) continue;
+      n.sum += amount;
+      const ref = group === "taken" ? this.refTaken : this.refDealt;
+      this.retext(n, fmtDamage(n.sum), ref.scale(n.sum));
+      this.counters.merged += 1;
+      return n.gen * 64 + i;
+    }
+    return -1;
+  }
+
+  /** A merged figure's new total: its text, its size by importance, a small re-pop, a longer life. */
+  private retext(n: Num, value: string, weight: number): void {
+    if (n.style === "label") return;
+    n.text.text = value;
+    this.layout(n);
+    if (weight > n.weight) {
+      n.size *= weight / n.weight;
+      n.weight = weight;
+    }
+    n.since = 0;
+    n.life = Math.max(n.life, n.total * 0.75);
+    n.bump = 0.07;
+    this.applyScale(n);
+  }
+
+  /**
+   * Room for a figure shown outside the pool (a prismatic one, always shown): past the cap, the
+   * pool's figure of lowest standing gives way.
+   */
+  makeRoom(): void {
+    let live = this.extraLive;
+    let low: Num | null = null;
+    let lowRank = Infinity;
+    for (const n of this.pool) {
+      if (!n.active || n.style === "label" || n.style === "word") continue;
+      live += 1;
+      const r = rank(n.imp, n.age, n.total);
+      if (r < lowRank) {
+        lowRank = r;
+        low = n;
+      }
+    }
+    if (live >= MAX_FIGURES && low) {
+      low.active = false;
+      low.holder.visible = false;
+      this.counters.evicted += 1;
+    }
+    this.extraLive += 1;
+  }
+
+  /**
+   * A slot for a new figure (or word) of importance `imp`, within the on-screen cap: past it, the
+   * live one of lowest standing gives way, unless the new one stands lower still (then none).
+   */
+  private admit(imp: number, word: boolean): Num | null {
+    let live = word ? 0 : this.extraLive;
+    let low: Num | null = null;
+    let lowRank = Infinity;
+    for (const n of this.pool) {
+      if (!n.active) continue;
+      const isWord = n.style === "label" || n.style === "word";
+      if (isWord !== word) continue;
+      live += 1;
+      const r = rank(n.imp, n.age, n.total);
+      if (r < lowRank) {
+        lowRank = r;
+        low = n;
+      }
+    }
+    if (live >= (word ? MAX_WORDS : MAX_FIGURES) && low) {
+      if (imp < lowRank) {
+        this.counters.refused += 1;
+        return null;
+      }
+      low.active = false;
+      low.holder.visible = false;
+      this.counters.evicted += 1;
+    }
+    return this.take();
   }
 
   /**
@@ -431,6 +662,7 @@ export class DamageNumbers {
     slot.mark.visible = false;
     slot.mark.text = "";
     if (style !== "label" && style !== "word") this.spawned += 1;
+    slot.since = 0;
     if (isLabel) {
       slot.label.text = value;
       slot.label.tint = color;
@@ -483,6 +715,15 @@ export class DamageNumbers {
     n.holder.visible = true;
     this.applyScale(n);
     this.keepClear(n);
+    this.keepInView(n);
+  }
+
+  /** Inside the view with a margin, at its current scale (the last word: never off screen). */
+  private keepInView(n: Num): void {
+    if (!(this.view.maxX > this.view.minX)) return;
+    const s = n.holder.scale.x;
+    const p = clampInto(n.holder.x, n.holder.y, (n.w * s) / 2, (n.h * s) / 2, this.view, this.zoom, this.insetBottom, this.clampPt);
+    n.holder.position.set(p.x, p.y);
   }
 
   private remember(x: number, y: number, k: number): void {
@@ -526,6 +767,7 @@ export class DamageNumbers {
       if (!n.active) continue;
       n.life -= dt;
       n.age += dt;
+      n.since += dt;
       if (n.bump > 0) n.bump = Math.max(0, n.bump - dt);
       if (n.life <= 0) {
         n.active = false;
@@ -540,11 +782,9 @@ export class DamageNumbers {
         n.holder.y += (n.vy * dt) / this.zoom;
       }
       this.applyScale(n);
-      if (this.maxX > this.minX) {
-        const half = (n.w * n.holder.scale.x) / 2 + 4;
-        n.holder.x = Math.min(this.maxX - half, Math.max(this.minX + half, n.holder.x));
-      }
+      // Off the warrior first, then inside the view: the view wins.
       this.keepClear(n);
+      this.keepInView(n);
       const fade = k > 0.6 ? 1 - easeOutCubic((k - 0.6) / 0.4) : 1;
       n.holder.alpha = this.quiet > 0 && !n.own && (n.style === "normal" || n.style === "crit") ? fade * (1 - this.quiet) : fade;
     }
@@ -599,8 +839,5 @@ function uiFamily(): string {
   return "system-ui, sans-serif";
 }
 
-export function fmtNum(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 10_000) return `${(n / 1000).toFixed(1)}K`;
-  return `${Math.round(n)}`;
-}
+/** A damage figure's text: at most four significant characters (clarity.ts, `fmtDamage`). */
+export const fmtNum = fmtDamage;
