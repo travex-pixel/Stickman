@@ -509,6 +509,7 @@ export class GameController {
     const started = new Date();
     const reckoning = mode === "reckoning" ? (this.nextReckoning ?? undefined) : undefined;
     this.nextReckoning = null;
+    this.reckoningEndSeconds = null;
     this.world = new World({ stage, loadout, mode, seed: (Date.now() ^ (stage * 2654435761)) >>> 0, cryptSlot: cryptSlot(), tyrant: mode === "tyrant" ? tyrantForWeek(started) : undefined, reckoning });
     this.cues.reset();
     this.run = newTally(mode);
@@ -829,6 +830,11 @@ export class GameController {
           break;
         case "boss_phase":
           this.toast(this.world?.mode === "tyrant" ? "The Tyrant rages. Phase two." : phaseTwoLine(this.world?.boss?.defId), "warn", 2);
+          break;
+        case "reckoning_end":
+          // The time the World sent: the result card is resolved after the batch, by when a second
+          // step of a 2x frame may have run on.
+          this.reckoningEndSeconds = e.seconds;
           break;
         case "tyrant_break":
           this.renderer?.flash(0xe9c97a, 0.35);
@@ -2368,6 +2374,9 @@ export class GameController {
   /** Set by startReckoning for the run it starts. */
   private nextReckoning: ReckoningSpec | null = null;
 
+  /** The fight's time as its `reckoning_end` said it (cleared as each run starts). */
+  private reckoningEndSeconds: number | null = null;
+
   /** A Reckoning ended: Crowns, best time and the next tier on a win; nothing lost on a loss. Never retried. */
   private onReckoningEnd(won: boolean): void {
     if (this.run.resolved) return;
@@ -2377,7 +2386,7 @@ export class GameController {
     this.run.resolved = true;
     const p = this.profile;
     const rec = p.modes.reckoning[r.sovereign];
-    const seconds = world.reckoningSeconds;
+    const seconds = this.reckoningEndSeconds ?? world.reckoningSeconds;
     const before = rec.best[r.tier - 1] ?? 0;
     let keySpent = false;
     let unlocked: ReckoningTier | null = null;
