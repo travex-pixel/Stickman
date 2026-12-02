@@ -505,31 +505,27 @@ describe("the Monarch director's rules", () => {
     }
   });
 
-  it("never shows or hides a child while it plays (each would rebuild the camera group): its shapes fade instead", () => {
+  it("hides what it does not draw: nothing transparent is left in the list to be batched", () => {
     const f = field();
-    everything(f);
-    const layers = [f.host.layers.ground, f.host.layers.fx];
-    const seen = new Map<object, boolean>();
-    let toggles = 0;
-    let children = 0;
+    let transparent = 0;
+    let shown = 0;
     const walk = (c: Container): void => {
       for (const ch of c.children) {
-        const was = seen.get(ch);
-        if (was !== undefined && was !== ch.visible) toggles += 1;
-        seen.set(ch, ch.visible);
-        children += 1;
+        if (!ch.visible) continue;
+        if (ch.alpha <= 0.001 && ch.children.length === 0) transparent += 1;
+        else shown += 1;
         walk(ch as Container);
       }
     };
-    // A second round of everything, frame by frame: the shapes it already made are only moved and faded.
     const update = f.mon.update.bind(f.mon);
     f.mon.update = (dt, real) => {
       update(dt, real);
-      for (const l of layers) walk(l);
+      for (const l of [f.host.layers.ground, f.host.layers.fx]) walk(l);
     };
     everything(f);
-    expect(children).toBeGreaterThan(0);
-    expect(toggles).toBe(0);
+    expect(shown).toBeGreaterThan(0);
+    // Only the odd frame where a shape fades in from nothing or out to it.
+    expect(transparent / shown).toBeLessThan(0.01);
   });
 
   it("is drawn in the army's slate and gold with the shadows' accents, and the paths' colours: never a threat's red", () => {
@@ -569,21 +565,33 @@ describe("the crowned forms", () => {
     expect(crownedSpec(summonSpec("husk_blade"), 4).crowned).toBe(3);
   });
 
-  it("richer at crowns 2 and 3: more drawn parts", () => {
-    for (const id of ["mirror_knight", "hollow_warden"]) {
-      const parts = [1, 2, 3].map((c) => {
-        const rig = new Rig(crownedSpec(summonSpec(id), c));
-        let n = 0;
+  it("richer at crowns 2 and 3, and as few objects as can be: one more part at crown 1, two from crown 2", () => {
+    for (const id of ["mirror_knight", "hollow_warden", "storm_titan"]) {
+      const count = (spec: ReturnType<typeof summonSpec>) => {
+        const rig = new Rig(spec);
+        let parts = 0;
+        let drawn = 0;
         const walk = (o: Container): void => {
-          n += 1;
-          for (const ch of o.children) walk(ch as Container);
+          for (const ch of o.children) {
+            const g = ch as unknown as { context?: GraphicsContext };
+            if (g.context) {
+              parts += 1;
+              drawn += g.context.instructions.length;
+            }
+            walk(ch as Container);
+          }
         };
         walk(rig.root);
         rig.destroy();
-        return n;
-      });
-      expect(parts[1]!).toBeGreaterThan(parts[0]!);
-      expect(parts[2]!).toBeGreaterThan(parts[1]!);
+        return { parts, drawn };
+      };
+      const base = count(summonSpec(id));
+      const [c1, c2, c3] = [1, 2, 3].map((c) => count(crownedSpec(summonSpec(id), c)));
+      expect(c1!.parts - base.parts, id).toBe(1);
+      expect(c2!.parts - base.parts, id).toBe(2);
+      expect(c3!.parts - base.parts, id).toBe(2);
+      expect(c2!.drawn).toBeGreaterThan(c1!.drawn);
+      expect(c3!.drawn).toBeGreaterThan(c2!.drawn);
     }
   });
 

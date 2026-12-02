@@ -893,9 +893,9 @@ export class MonarchDirector {
     this.drawPath(dt, view);
     for (const [k, p] of this.pieces) {
       if (p.stamp === this.stamp) continue;
-      // Not drawn this frame: transparent, never hidden (showing or hiding a child rebuilds the
-      // camera group's instruction set); given back after a while unused.
-      if (p.g.alpha !== 0) p.g.alpha = 0;
+      // Not drawn this frame: hidden (a transparent child is still batched and drawn; the camera
+      // group rebuilds its list every frame anyway), given back after a while unused.
+      if (p.g.visible) p.hide();
       if (this.stamp - p.stamp > 90) {
         this.pool.give(p);
         this.pieces.delete(k);
@@ -1044,8 +1044,8 @@ export class MonarchDirector {
             const side = this.mp.behind ? 6 : 0;
             const p = this.piece(SLOT.hall + side + i, this.mp.behind, false);
             p.shared(bank, "mirror", mirror, pw, ph, ARMY_INK, accent, CROWN_GOLD).at(x, y, 1, Math.min(1.05, k), 0, a);
-            // A mirror that has just struck is lit (drawn always, at its light: never shown and hidden).
-            this.piece(SLOT.hall + 12 + side + i, this.mp.behind, true).shared(bank, "glow", glow, q(pw * 0.8, 1), CROWN_LIGHT, 0.5).at(x, y - ph * 0.5, 1, 1.6, 0, lit);
+            // A mirror that has just struck is lit.
+            if (lit > 0.02) this.piece(SLOT.hall + 12 + side + i, this.mp.behind, true).shared(bank, "glow", glow, q(pw * 0.8, 1), CROWN_LIGHT, 0.5).at(x, y - ph * 0.5, 1, 1.6, 0, lit);
           }
           break;
         }
@@ -1226,7 +1226,7 @@ export class MonarchDirector {
   private readonly stackList: number[] = [];
 
   // ---- frequent marks: shared shapes on a ring of pieces, only moved and faded (the kit's cuts are
-  // painted again every frame while any lives; a blow a tenth of a second kept it painting always)
+  // painted again every frame while any lives; a blow every tenth of a second kept it painting always)
 
   private readonly flicks: Flick[] = [];
   private flickNext = 0;
@@ -1252,6 +1252,10 @@ export class MonarchDirector {
     for (const f of this.flicks) {
       if (!f.p || f.life <= 0) continue;
       f.life -= real;
+      if (f.life <= 0) {
+        f.p.hide();
+        continue;
+      }
       const k = Math.max(0, f.life / f.total);
       const g = 1 + f.grow * (1 - k);
       f.p.at(f.x, f.y, f.sx * g, f.sy * g, f.rot, f.alpha * k);

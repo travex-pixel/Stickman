@@ -1,25 +1,26 @@
-import { Container, type Graphics, type GraphicsContext } from "pixi.js";
+import type { Container, Graphics, GraphicsContext } from "pixi.js";
 import type { RigSpec } from "./Rig";
-import { NO_WHITE } from "./regalia";
 
 /**
  * A crowned shadow's form (the Monarch Army): the same figure, a little taller, wearing a gold crown
- * of light and gilded regalia, richer at each crown.
+ * and gilded regalia, richer at each crown.
  *
- *  - Crown 1: a gilt crown on the head (a ring of light over the Crownless King's own broken one),
- *    a soft gold glow round its points, a crescent of gold along each shoulder. Eyes and glow turn gold.
- *  - Crown 2: gilt plates on the shoulders, gold bands on the forearms, a sigil on the chest; the
- *    crown grows two points.
- *  - Crown 3: a mantle's gold collar and two motes of light circling the crown; seven points.
+ *  - Crown 1: a gilt crown on the head (three points, a soft gold glow round them; over the Crownless
+ *    King's own broken crown, a ring of light). Eyes and glow turn crown gold, the aura widens.
+ *  - Crown 2: five points; gilt plates and a crescent of gold on each shoulder, a sigil on the chest
+ *    in the shadow's colour, a gold belt.
+ *  - Crown 3: seven points, five lights hanging over the crown, a mantle's gold collar.
  *
  * Every piece is a shared part (drawn once per kind, like the rig's own body) hung on the rig's
- * bones, so it moves with the pose and costs no geometry per frame; only the motes' orbit changes,
- * on the transform and the alpha. Crown 1 adds two parts to a figure (its crown, its shoulders).
+ * bones, so it moves with the pose and costs no geometry and no work per frame. Each part is one
+ * more object to draw for every crowned figure on the field, so there are as few as can be: one at
+ * crown 1 (the crown), two from crown 2 (the crown, the torso's gilt). All in the figure's own
+ * blend: added light inside a figure would break its batch.
  */
 export type CrownLevel = 1 | 2 | 3;
 
 /** How much taller a crowned shadow stands, by crown (slightly: it must not hide the warrior). */
-export const CROWN_SCALE: Record<CrownLevel, number> = { 1: 1.04, 2: 1.06, 3: 1.08 };
+export const CROWN_SCALE: Record<CrownLevel, number> = { 1: 1.03, 2: 1.05, 3: 1.07 };
 
 const GOLD = 0xffd77a;
 const GOLD_DEEP = 0xb88a3a;
@@ -63,8 +64,6 @@ export interface CrownedAnchors {
 }
 
 export class CrownedForm {
-  private readonly motes: Graphics[] = [];
-  private readonly moteHolder: Container | null = null;
 
   constructor(
     readonly level: CrownLevel,
@@ -111,70 +110,36 @@ export class CrownedForm {
         g.circle(-w * 0.55, cy + headR * 0.06, 0.7 * u).fill({ color: a.accent, alpha: 1 });
         g.circle(w * 0.55, cy + headR * 0.06, 0.7 * u).fill({ color: a.accent, alpha: 1 });
       }
+      if (c >= 3) {
+        // Five lights hanging over the crown.
+        for (let i = 0; i < 5; i++) {
+          const t = Math.PI * (0.1 + 0.2 * i);
+          g.circle(Math.cos(t) * headR * 1.3, cy - tall - headR * 0.35 - Math.sin(t) * headR * 0.35, 0.9 * u).fill({ color: LIGHT, alpha: 1 });
+        }
+      }
     });
     a.head.addChild(crown);
 
-    // Gilt on the shoulders: a crescent of gold along each (plates from crown 2), the chest's sigil
-    // from crown 2, a mantle's collar at crown 3.
-    const sx = torsoW * (a.bulky ? 0.58 : 0.48);
-    const sy = -torsoH * (a.bulky ? 0.92 : 0.96);
-    const pr = torsoW * (a.bulky ? 0.26 : 0.27);
-    const plates = a.part((g) => {
-      for (const side of [-1, 1]) {
-        if (c >= 2) g.ellipse(side * sx, sy, pr * 0.9, pr * 0.5).fill({ color: GOLD_DEEP, alpha: 0.95 });
-        g.arc(side * sx, sy + pr * 0.2, pr * 0.72, Math.PI * 1.15, Math.PI * 1.85).stroke({ width: 1.5 * u, color: GOLD, alpha: 1 });
-      }
-      if (c >= 2) {
+    // From crown 2, gilt on the torso in one part: plates and a crescent of gold on each shoulder, a
+    // sigil on the chest, a gold belt; at crown 3 a mantle's collar. (Crown 1 adds the crown alone:
+    // each part is another object to draw for every crowned figure on the field.)
+    if (c >= 2) {
+      const sx = torsoW * (a.bulky ? 0.58 : 0.48);
+      const sy = -torsoH * (a.bulky ? 0.92 : 0.96);
+      const pr = torsoW * (a.bulky ? 0.26 : 0.27);
+      const plates = a.part((g) => {
+        for (const side of [-1, 1]) {
+          g.ellipse(side * sx, sy, pr * 0.9, pr * 0.5).fill({ color: GOLD_DEEP, alpha: 0.95 });
+          g.arc(side * sx, sy + pr * 0.2, pr * 0.72, Math.PI * 1.15, Math.PI * 1.85).stroke({ width: 1.5 * u, color: GOLD, alpha: 1 });
+        }
         const cy2 = -torsoH * 0.62;
         const d = torsoW * 0.11;
         g.poly([0, cy2 - d * 1.4, d, cy2, 0, cy2 + d * 1.4, -d, cy2]).fill({ color: GOLD, alpha: 1 });
         g.circle(0, cy2, d * 0.4).fill({ color: a.accent, alpha: 1 });
-      }
-      if (c >= 3) {
-        g.moveTo(-sx * 0.7, sy + pr * 0.25).lineTo(0, sy + pr * 0.95).lineTo(sx * 0.7, sy + pr * 0.25).stroke({ width: 1.5 * u, color: GOLD, alpha: 0.95 });
-      }
-    });
-    a.torso.addChild(plates);
-
-    if (c >= 2) {
-      // Gold bands on both forearms.
-      const bw = (a.bulky ? 5 : 3.6) * u;
-      const bracer = () =>
-        a.part((g) => {
-          g.rect(-bw, a.lowerArm * 0.42, bw * 2, a.lowerArm * 0.12).fill({ color: GOLD, alpha: 1 });
-        });
-      a.armL.lower.addChild(bracer());
-      a.armR.lower.addChild(bracer());
-    }
-
-    if (c >= 3) {
-      const holder = new Container();
-      holder.label = NO_WHITE;
-      for (let i = 0; i < 2; i++) {
-        const m = a.part((g) => {
-          g.circle(0, 0, 2 * u).fill({ color: GOLD, alpha: 0.35 });
-          g.circle(0, 0, 0.9 * u).fill({ color: LIGHT, alpha: 1 });
-        });
-        holder.addChild(m);
-        this.motes.push(m);
-      }
-      holder.position.set(0, -headR * 1.5);
-      a.head.addChild(holder);
-      this.moteHolder = holder;
-    }
-  }
-
-  /** The motes circle the crown. `dt` 0 holds them. */
-  update(dt: number, clock: number): void {
-    if (dt <= 0) return;
-    if (this.moteHolder) {
-      const r = this.a.headR * 1.5;
-      for (let i = 0; i < this.motes.length; i++) {
-        const ang = clock * 1.7 + i * Math.PI;
-        const m = this.motes[i]!;
-        m.position.set(Math.cos(ang) * r, Math.sin(ang) * r * 0.3);
-        m.alpha = Math.sin(ang) > 0 ? 1 : 0.5;
-      }
+        g.rect(-torsoW * 0.34, -torsoH * 0.18, torsoW * 0.68, 1.8 * u).fill({ color: GOLD, alpha: 1 });
+        if (c >= 3) g.moveTo(-sx * 0.7, sy + pr * 0.25).lineTo(0, sy + pr * 0.95).lineTo(sx * 0.7, sy + pr * 0.25).stroke({ width: 1.5 * u, color: GOLD, alpha: 0.95 });
+      });
+      a.torso.addChild(plates);
     }
   }
 }

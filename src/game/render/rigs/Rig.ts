@@ -688,7 +688,6 @@ export class Rig {
     this.applyPose();
     this.secondary(dt, state, speedFrac, moving);
     this.regalia?.update(dt, this.clock, state);
-    this.crowned?.update(dt, this.clock);
 
     const body = this.body;
     if (s.aura) {

@@ -3,10 +3,8 @@ import { BOLT_SHAPES, SHAPE_COUNT, boltLevel, tracePath, type BoltOptions } from
 
 /**
  * The Monarch update's lightning (a sky bolt, a volley of the storm eye, a guard breaking): forked
- * bolts from the Apex lightning's shape bank, traced once when each strikes. Unlike the Apex pool,
- * a bolt's graphics never leave the display list or change visibility: a dead bolt is emptied and
- * transparent. Showing or hiding a child makes Pixi rebuild the camera group's whole instruction
- * set, which a pool of bolts striking several times a second did every few frames.
+ * bolts from the Apex lightning's shape bank, traced once when each strikes and then only faded.
+ * A dead bolt is hidden and emptied (its geometry let go at once, not kept to the next strike).
  */
 interface MonBolt {
   live: boolean;
@@ -40,7 +38,7 @@ export class MonBolts {
   constructor() {
     for (let i = 0; i < MON_BOLTS; i++) {
       const g = new Graphics();
-      g.alpha = 0;
+      g.visible = false;
       this.container.addChild(g);
       this.bolts.push({ live: false, shape: 0, restrike: -1, restruck: false, ax: 0, ay: 0, bx: 0, by: 0, width: 1, color: 0xffffff, spread: 1, mirror: false, branches: true, life: 0, total: 1, delay: 0, g });
     }
@@ -68,7 +66,7 @@ export class MonBolts {
     b.life = b.total = o.life;
     b.delay = o.delay ?? 0;
     this.build(b, b.shape);
-    b.g.alpha = 0;
+    b.g.visible = false;
     this.live = Math.max(this.live, 1);
   }
 
@@ -100,7 +98,7 @@ export class MonBolts {
 
   private kill(b: MonBolt): void {
     b.live = false;
-    b.g.alpha = 0;
+    b.g.visible = false;
     b.g.clear();
   }
 
@@ -124,7 +122,9 @@ export class MonBolts {
         b.restruck = true;
         this.build(b, b.restrike);
       }
-      b.g.alpha = boltLevel(age, b.total, b.restrike >= 0);
+      const level = boltLevel(age, b.total, b.restrike >= 0);
+      b.g.visible = level > 0.01;
+      b.g.alpha = level;
     }
     this.live = live;
     return live;
