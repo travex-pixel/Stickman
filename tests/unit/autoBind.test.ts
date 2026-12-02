@@ -5,6 +5,8 @@ import { applyOfflineProgress } from "@/game/progression/offline";
 import { claimEssence } from "@/game/summons/recruitment";
 import { ownedSpecies } from "@/game/summons/extraction";
 import { TECHNIQUES } from "@/game/data/abilities";
+import { ENEMIES } from "@/game/data/enemies";
+import { SIGNATURE_IDS } from "@/game/data/signatures";
 
 type Modal = { kind: string; orbId?: number; outcome?: { kind: string }; summonId?: string } | null;
 type Ctl = {
@@ -31,7 +33,14 @@ async function controller(stage = 12): Promise<{ c: Ctl; said: string[] }> {
   p.player.statLevels = { attack: 400, maxHp: 400, attackSpeed: 30, critChance: 30, critDamage: 100, defense: 200 };
   p.progress.bestStage = stage;
   p.progress.currentStage = stage;
-  claimEssence(p, "husk_blade");
+  // Every species the field can drop is sworn already (a new one's scene would hold the field),
+  // but the Crownless King's, kept for the first-bind test.
+  for (const id of new Set(Object.values(ENEMIES).map((e) => e.essenceSummonId))) if (id && id !== "crownless_king") claimEssence(p, id);
+  // Every signature skill found and shown: a reveal's card would hold the field too.
+  p.player.signatures.discovered = [...SIGNATURE_IDS];
+  p.player.signatures.revealed = [...SIGNATURE_IDS];
+  // A species that does not walk the field: its shards come only from the binds under test.
+  claimEssence(p, "gravewalker");
   p.summons.firstSummonSeen = true;
   // Techniques learned already: their cards would hold the field (as any card does).
   p.player.techniques = [...TECHNIQUES];
@@ -71,38 +80,48 @@ describe("auto-bind", () => {
     const { c, said } = await controller();
     c.profile.settings.autoBind = true;
     c.rng = { next: () => 0 };
-    const before = shards(c, "husk_blade");
+    const sayTimes: number[] = [];
+    const toast = c.toast.bind(c);
+    c.toast = (text: string, tone?: string, weight?: unknown) => {
+      if (text.startsWith("Auto-bind:")) sayTimes.push((c as unknown as { autoBindClock: number }).autoBindClock);
+      toast(text, tone, weight);
+    };
+    const before = shards(c, "gravewalker");
     const essence = c.profile.player.essence;
-    for (let k = 0; k < 4; k++) orb(c, "husk_blade");
+    for (let k = 0; k < 4; k++) orb(c, "gravewalker");
     run(c, 0.5);
     expect(c.profile.summons.totalAttempts, "it waits a moment, so the essence is seen").toBe(0);
     run(c, 3.5);
     expect(c.profile.summons.totalAttempts).toBe(4);
-    expect(shards(c, "husk_blade")).toBe(before + 4);
+    expect(shards(c, "gravewalker")).toBe(before + 4);
     expect(c.profile.player.essence).toBeGreaterThan(essence);
     expect(c.world.orbs.filter((o) => !o.claimed)).toHaveLength(0);
     // Quiet: no reveal, no card; one summary line for the four.
     expect(c.uiStore.get().modal).toBeNull();
     run(c, 5);
     const lines = said.filter((t) => t.startsWith("Auto-bind:"));
-    expect(lines, "a burst is one line").toEqual(["Auto-bind: 4 bound · +60 essence, +4 shards"]);
-    // More, soon after: the next line waits out the four seconds.
-    orb(c, "husk_blade");
-    run(c, 1.6);
-    expect(said.filter((t) => t.startsWith("Auto-bind:"))).toHaveLength(1);
-    run(c, 4);
-    expect(said.filter((t) => t.startsWith("Auto-bind:"))).toHaveLength(2);
+    // (The live farm's own elites may leave essences of sworn species too: they bind the same way.)
+    expect(lines.some((l) => /^Auto-bind: [4-9] bound · \+\d+ essence, \+[4-9] shards$/.test(l)), `a burst is one line: ${lines.join(" | ")}`).toBe(true);
+    // More, soon after: lines never come closer than the summary's four seconds.
+    for (let k = 0; k < 6; k++) {
+      orb(c, "gravewalker");
+      run(c, 1);
+    }
+    run(c, 6);
+    const times = sayTimes;
+    expect(times.length).toBeGreaterThanOrEqual(2);
+    for (let i = 1; i < times.length; i++) expect(times[i]! - times[i - 1]!, "at most one line every four seconds").toBeGreaterThanOrEqual(4 - 1e-6);
   });
 
   it("is never a free success: a roll above the chance is refused, with a tap's pity and essence", async () => {
     const { c, said } = await controller();
     c.profile.settings.autoBind = true;
     c.rng = { next: () => 0.999 };
-    const id = orb(c, "husk_blade");
+    const id = orb(c, "gravewalker");
     run(c, 2);
     expect(c.world.peekOrb(id)).toBeUndefined();
-    expect(c.profile.summons.collection.find((s) => s.defId === "husk_blade")!.shards).toBe(0);
-    expect(c.profile.summons.pity.husk_blade).toBe(1);
+    expect(c.profile.summons.collection.find((s) => s.defId === "gravewalker")!.shards).toBe(0);
+    expect(c.profile.summons.pity.gravewalker).toBe(1);
     run(c, 5);
     expect(said.some((t) => t.startsWith("Auto-bind:") && t.includes("1 refused"))).toBe(true);
   });
@@ -111,13 +130,13 @@ describe("auto-bind", () => {
     const { c } = await controller();
     c.profile.settings.autoBind = true;
     c.rng = { next: () => 0 };
-    expect(ownedSpecies(c.profile)).not.toContain("veilshot");
-    orb(c, "veilshot");
+    expect(ownedSpecies(c.profile)).not.toContain("crownless_king");
+    orb(c, "crownless_king");
     run(c, 2);
     const m = c.uiStore.get().modal;
     expect(m?.kind).toBe("summon_reveal");
     expect(m?.outcome?.kind).toBe("new");
-    expect(m?.summonId).toBe("veilshot");
+    expect(m?.summonId).toBe("crownless_king");
     // While the scene plays, nothing else binds.
     const attempts = c.profile.summons.totalAttempts;
     orb(c, "husk_blade");

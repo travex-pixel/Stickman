@@ -11,7 +11,12 @@ async function farmer(page: Page): Promise<void> {
     p.player.autoCast = true;
     p.progress.bestStage = 12;
     p.progress.currentStage = 12;
-    p.summons.collection = [{ instanceId: 'hb', defId: 'husk_blade', level: 20, xp: 0, bond: 1, shards: 0, stars: 0, deployed: true, recruitedAt: 1 }];
+    // Every species the field drops is sworn (a new one's scene would hold the field), and every
+    // signature skill found (a reveal's card would too). The Crownless King is kept for a first bind.
+    p.summons.collection = ['husk_blade', 'ashborn_bulwark', 'banner_bearer', 'bastion', 'ember_acolyte', 'ember_herald', 'hollow_warden', 'rift_caller', 'tidestalker', 'veilshot', 'gravewalker'].map((defId, i) => ({ instanceId: 'x' + i, defId, level: 20, xp: 0, bond: 1, shards: 0, stars: 0, deployed: i === 0, recruitedAt: i + 1 }));
+    const sigs = ['void_collapse', 'shadow_storm', 'death_parade', 'time_fracture', 'legion_awakening', 'abyssal_devourer', 'kings_judgement', 'sovereign_awakening'];
+    p.player.signatures.discovered = sigs.slice();
+    p.player.signatures.revealed = sigs.slice();
     p.summons.firstSummonSeen = true;
     p.player.techniques = ['blade_tempest', 'chain_hook', 'blood_pact'];
     c['commit']();
@@ -20,13 +25,13 @@ async function farmer(page: Page): Promise<void> {
   }`);
 }
 
-/** Essences of a sworn species waiting on the field, as elites leave them. */
+/** Essences of a sworn species waiting on the field, as elites leave them (one the field never drops itself). */
 async function essences(page: Page, n: number, from = 70_000): Promise<void> {
   await game(page, `c => {
     for (let k = 0; k < ${n}; k++) {
       const id = ${from} + k;
-      c.world.orbs.push({ id, summonId: 'husk_blade', enemyDefId: 'husk', pos: { x: 420 + k * 30, y: 300 }, remaining: 14, total: 14, claimed: false, isBoss: false, elite: true, attempts: 1 });
-      c['processEvents']([{ type: 'essence_available', orbId: id, summonId: 'husk_blade', pos: { x: 420, y: 300 }, isBoss: false }]);
+      c.world.orbs.push({ id, summonId: 'gravewalker', enemyDefId: 'husk', pos: { x: 420 + k * 30, y: 300 }, remaining: 14, total: 14, claimed: false, isBoss: false, elite: true, attempts: 1 });
+      c['processEvents']([{ type: 'essence_available', orbId: id, summonId: 'gravewalker', pos: { x: 420, y: 300 }, isBoss: false }]);
     }
   }`);
 }
@@ -85,17 +90,17 @@ test.describe("late-game comfort", () => {
     await essences(page, 3);
     const offer = page.getByTestId("auto-bind-offer");
     await expect(offer).toBeVisible();
-    await expect(page.getByTestId("claim-essence")).toContainText("+2");
+    await expect(page.getByTestId("claim-essence")).toContainText(/\+[2-9]/);
     await game(page, "c => { c['rng'].next = () => 0; }");
     await offer.click();
     expect(await game<boolean>(page, "c => c.profile.settings.autoBind")).toBe(true);
     await expect(offer).toHaveCount(0);
     // The three bind on their own, with no reveal: shards, and one line that sums them up. (The
     // fight's clock runs slower than real time under a software renderer: generous waits.)
-    await expect.poll(() => game<number>(page, "c => c.profile.summons.collection[0].shards"), { timeout: 40_000 }).toBe(3);
+    await expect.poll(() => game<number>(page, "c => c.profile.summons.collection.find((s) => s.defId === 'gravewalker').shards"), { timeout: 40_000 }).toBe(3);
     expect(await game<string | null>(page, "c => c.uiStore.get().modal?.kind ?? null")).toBeNull();
     await expect(page.getByTestId("event-pill").filter({ hasText: "Auto-bind:" })).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByTestId("event-pill").filter({ hasText: "Auto-bind:" })).toContainText("3 bound");
+    await expect(page.getByTestId("event-pill").filter({ hasText: "Auto-bind:" })).toContainText(/[3-9] bound/);
     // The offer never comes back, even with auto-bind off again.
     await game(page, "c => { c.updateSettings({ autoBind: false }); }");
     await essences(page, 4, 71_000);
@@ -107,7 +112,7 @@ test.describe("late-game comfort", () => {
 
   test("auto-bind keeps a new species' scene", async ({ page }) => {
     await farmer(page);
-    await game(page, "c => { c.updateSettings({ autoBind: true }); c['rng'].next = () => 0; c.world.orbs.push({ id: 72000, summonId: 'veilshot', enemyDefId: 'veilshot', pos: { x: 420, y: 300 }, remaining: 14, total: 14, claimed: false, isBoss: false, elite: true, attempts: 1 }); }");
+    await game(page, "c => { c.updateSettings({ autoBind: true }); c['rng'].next = () => 0; c.world.orbs.push({ id: 72000, summonId: 'crownless_king', enemyDefId: 'crownless_king', pos: { x: 420, y: 300 }, remaining: 14, total: 14, claimed: false, isBoss: false, elite: true, attempts: 1 }); }");
     await expect(page.getByTestId("modal-summon_reveal")).toBeVisible({ timeout: 30_000 });
     expect(await game<string>(page, "c => c.uiStore.get().modal.outcome.kind")).toBe("new");
   });
