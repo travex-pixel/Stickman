@@ -2407,7 +2407,8 @@ export class GameController {
       { label: "Time", value: `${seconds.toFixed(1)} s` },
       { label: "Best", value: result.best > 0 ? `${result.best.toFixed(1)} s` : "None" },
     ];
-    if (unlocked) lines.push({ label: "Unlocked", value: RECKONING_TIER_DEFS[unlocked].name, tone: "violet" });
+    // The tier alone: the card's three columns are narrow at 320px, and its line below names it whole.
+    if (unlocked) lines.push({ label: "Opened", value: `Tier ${ROMAN[unlocked]}`, tone: "violet" });
     this.enqueueModal({ kind: "mode_result", mode: "reckoning", title: won ? `${name} reckoned` : `${name} stands`, subtitle: tierName, lines, success: won, record: won && newBest && before > 0, reckoning: result });
     this.afterProgression();
     this.commit();

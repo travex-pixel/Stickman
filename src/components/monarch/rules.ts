@@ -50,11 +50,13 @@ export function shortReason(reason: string): string {
   return reason;
 }
 
-/** A tier cell's last line: its best (open), or why it is shut (with its best, once cleared). */
+/**
+ * A tier cell's last line: its best once cleared, else "Open" or why it is shut. A cleared tier shut
+ * only for want of a key keeps its best (the cell is drawn shut, and the list's head counts the keys).
+ */
 export function tierCellLine(t: ReckoningTierView): string {
-  if (t.open.ok) return t.best > 0 ? `Best ${fmtSeconds(t.best)}` : "Open";
-  const why = shortReason(t.open.reason);
-  return t.best > 0 ? `${why} · ${fmtSeconds(t.best)}` : why;
+  if (t.best > 0 && (t.open.ok || /^Keys/.test(t.open.reason))) return `Best ${fmtSeconds(t.best)}`;
+  return t.open.ok ? "Open" : shortReason(t.open.reason);
 }
 
 /** The card's FIGHT: enabled only when the rule allows it and the warrior is farming and on his feet. */

@@ -639,7 +639,7 @@ for (const vp of [
     await onScreen("reckoning-back");
     await noSideScroll();
 
-    await run(`c => c.uiStore.update((u) => ({ ...u, modal: { kind: 'mode_result', mode: 'reckoning', title: 'The Mirror Knight reckoned', subtitle: 'Reckoning II', success: true, record: true, lines: [{ label: 'Crowns', value: '+10', tone: 'gold' }, { label: 'Time', value: '77.9 s' }, { label: 'Best', value: '77.9 s' }, { label: 'Unlocked', value: 'Reckoning III', tone: 'violet' }], reckoning: { sovereign: 'mirror_knight', tier: 2, won: true, seconds: 77.9, best: 77.9, newBest: true, crowns: 10, keySpent: false, unlocked: 3 } } }))`);
+    await run(`c => c.uiStore.update((u) => ({ ...u, modal: { kind: 'mode_result', mode: 'reckoning', title: 'The Mirror Knight reckoned', subtitle: 'Reckoning II', success: true, record: true, lines: [{ label: 'Crowns', value: '+10', tone: 'gold' }, { label: 'Time', value: '77.9 s' }, { label: 'Best', value: '77.9 s' }, { label: 'Opened', value: 'Tier III', tone: 'violet' }], reckoning: { sovereign: 'mirror_knight', tier: 2, won: true, seconds: 77.9, best: 77.9, newBest: true, crowns: 10, keySpent: false, unlocked: 3 } } }))`);
     await settled("modal-mode_result");
     for (const id of vp.w >= 360 ? ["mode-return", "reckoning-list", "mode-again"] : ["mode-return", "mode-again"]) await onScreen(id);
     // The way on reads whole.

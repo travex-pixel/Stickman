@@ -53,6 +53,7 @@ export function TopBar() {
             // As "Stage 38" is drawn: the word small, the tier in the boss's crimson serif.
             <span className="flex items-baseline gap-1.5 min-w-0" data-testid="reckoning-label">
               <span className="t-label text-[#e58a92] truncate hidden min-[360px]:inline">Reckoning</span>
+              <span className="t-label text-[#e58a92] min-[360px]:hidden">Tier</span>
               <span className="font-serif text-[20px] leading-[20px] text-[#e58a92] shrink-0">{ROMAN[tier]}</span>
             </span>
           ) : (

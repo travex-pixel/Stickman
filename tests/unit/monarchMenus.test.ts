@@ -57,14 +57,14 @@ describe("the Reckoning list: each tier cell says what the rule says", () => {
           expect(t.open.ok, `${v.sovereign} ${t.tier} keys ${keys}`).toBe(rule.ok);
           expect(t.crowns).toBe(t.cleared ? RECKONING_TIER_DEFS[t.tier].repeatCrowns : RECKONING_TIER_DEFS[t.tier].firstClearCrowns);
           const line = tierCellLine(t);
-          if (rule.ok) expect(line).toBe(t.best > 0 ? `Best ${t.best.toFixed(1)} s` : "Open");
-          else expect(line.startsWith(shortReason(rule.reason))).toBe(true);
+          if (t.best > 0 && (rule.ok || /^Keys/.test(rule.reason))) expect(line).toBe(`Best ${t.best.toFixed(1)} s`);
+          else expect(line).toBe(rule.ok ? "Open" : shortReason(rule.reason));
         }
       }
     }
     const knight = reckoningViews(p).find((v) => v.sovereign === "mirror_knight")!;
     p.modes.keys.reckoning = 0;
-    expect(tierCellLine(reckoningViews(p).find((v) => v.sovereign === "mirror_knight")!.tiers[0]!)).toBe("No keys · 71.4 s");
+    expect(tierCellLine(reckoningViews(p).find((v) => v.sovereign === "mirror_knight")!.tiers[0]!)).toBe("Best 71.4 s");
     expect(tierCellLine(knight.tiers[2]!)).toBe("Clear II first");
     expect(tierCellLine(reckoningViews(p).find((v) => v.sovereign === "void_queen")!.tiers[0]!)).toBe("Bind it first");
   });

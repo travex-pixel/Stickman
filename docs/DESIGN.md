@@ -1725,8 +1725,8 @@ menus decide nothing: every label and enabled state is read from `progression/mo
   61) or one is bound: Crowns and how many first clears are open, the keys at the right, a lozenge
   while a tier can be fought. It opens the list (`reckoning_pick`): each Sovereign, bound or where to
   find it ("Beat stage 66 and bind the Mirror Knight"), and three tier cells with cleared, the Crowns
-  each pays now (first or repeat), its best or why it is shut ("Clear I first", "No keys · 71.4 s",
-  "Bind it first"). A cell opens the tier's card (`reckoning_ready`), in the boss card's look: the
+  each pays now (first or repeat), its best or why it is shut ("Clear I first", "No keys", "Bind it
+  first"; a cleared tier keeps its best, drawn shut when the keys are gone). A cell opens the tier's card (`reckoning_ready`), in the boss card's look: the
   Sovereign, about how long the fight runs and what it pays, the stagger ("Answer a mechanic and it
   staggers: x1.75 damage for 3 s."), its three mechanics and answers, whether a win spends a key, and
   FIGHT pinned at the foot (disabled with the rule's reason, or while a fight or a fall is under way).
@@ -1737,7 +1737,7 @@ menus decide nothing: every label and enabled state is read from `progression/mo
   tier is cleared, then with the keys left). `startReckoning` accepts a finished Reckoning's own card
   as well as farming, and keeps the farm stage to return to.
 - **In the fight** the HUD is a boss fight's: the boss bar, "Reckoning I" in the top bar (the word
-  small, as "Stage" is; the numeral alone under 360 px), and Retreat (two taps; it costs nothing)
+  small, as "Stage" is; "Tier I" under 360 px), and Retreat (two taps; it costs nothing)
   where the quest pill sits; the mode pill steps aside. A Sovereign's second phase is said by name,
   at its gate too: "The Mirror Knight rises again. Phase two: Mirror Split." (it said "The Warden
   remembers its oath").
