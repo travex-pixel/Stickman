@@ -63,15 +63,37 @@ export function reckoningDps(l: PlayerLoadout): number {
   return s.attack * s.attackSpeed * crit * apexDamageMult(s, l.apex) * signatureLoadoutMult(l.signatures);
 }
 
-/** Sizes the Sovereign for this warrior and tier (health and attack; it keeps its stage defence). */
-export function scaleReckoningBoss(b: Combatant, l: PlayerLoadout, tier: ReckoningTier, sovereign: SovereignId): void {
+/** The Sovereign's health and attack for this warrior and tier. */
+function reckoningSize(l: PlayerLoadout, tier: ReckoningTier, sovereign: SovereignId): { hp: number; attack: number } {
   const def = RECKONING_TIER_DEFS[tier];
   const hp = Math.max(1, Math.round(reckoningDps(l) * RECKONING_HP_PER_DPS * def.targetSeconds));
-  b.stats.maxHp = hp;
-  b.hp = hp;
   // A blow of power 1 (before its small crit chance) lands `threat` of his health through his defence.
   const per = def.threat * RECKONING_THREAT_SCALE[sovereign] * l.stats.maxHp;
-  b.stats.attack = Math.max(1, Math.round((per / defenseMultiplier(l.stats.defense)) * 10) / 10);
+  return { hp, attack: Math.max(1, Math.round((per / defenseMultiplier(l.stats.defense)) * 10) / 10) };
+}
+
+/** Sizes the Sovereign for this warrior and tier (health and attack; it keeps its stage defence). */
+export function scaleReckoningBoss(b: Combatant, l: PlayerLoadout, tier: ReckoningTier, sovereign: SovereignId): void {
+  const size = reckoningSize(l, tier, sovereign);
+  b.stats.maxHp = size.hp;
+  b.hp = size.hp;
+  b.stats.attack = size.attack;
+}
+
+/**
+ * The warrior's loadout changed mid-Reckoning (gear, stats, skills): the Sovereign grows to his new
+ * might, keeping its share of health, and never shrinks. Otherwise gear taken off before FIGHT and
+ * put back on in the fight would face a Sovereign sized for a naked warrior.
+ */
+export function resizeReckoningBoss(b: Combatant, l: PlayerLoadout, tier: ReckoningTier, sovereign: SovereignId): void {
+  if (b.dead) return;
+  const size = reckoningSize(l, tier, sovereign);
+  if (size.hp > b.stats.maxHp) {
+    const frac = b.hp / b.stats.maxHp;
+    b.stats.maxHp = size.hp;
+    b.hp = Math.max(1, Math.round(size.hp * frac));
+  }
+  if (size.attack > b.stats.attack) b.stats.attack = size.attack;
 }
 
 /**

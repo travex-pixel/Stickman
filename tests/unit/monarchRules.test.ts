@@ -331,6 +331,24 @@ describe("Reckonings", () => {
     }
   });
 
+  it("a warrior stronger mid-fight (gear put back on) faces a Sovereign grown to match, its share of health kept; never a smaller one", () => {
+    const weak = buildLoadout(crowned("husk_blade", 0, (p) => (p.player.level = 300)));
+    const strong = buildLoadout(crowned("husk_blade", 0, (p) => ((p.player.level = 300), (p.player.statLevels.attack = 200), (p.player.statLevels.maxHp = 200))));
+    const w = new World({ stage: 66, loadout: weak, seed: 3, mode: "reckoning", reckoning: { sovereign: "mirror_knight", tier: 1, crowns: 1 } });
+    step(w, 3.5, []);
+    const b = w.boss!;
+    const small = { hp: b.stats.maxHp, attack: b.stats.attack };
+    b.hp = Math.round(b.stats.maxHp * 0.4);
+    w.setLoadout(strong);
+    expect(b.stats.maxHp).toBe(Math.round(reckoningDps(strong) * RECKONING_HP_PER_DPS * RECKONING_TIER_DEFS[1].targetSeconds));
+    expect(b.stats.maxHp).toBeGreaterThan(small.hp * 2);
+    expect(b.hp / b.stats.maxHp).toBeCloseTo(0.4, 4);
+    expect(b.stats.attack).toBeGreaterThan(small.attack);
+    const grown = { hp: b.stats.maxHp, attack: b.stats.attack };
+    w.setLoadout(weak);
+    expect({ hp: b.stats.maxHp, attack: b.stats.attack }).toEqual(grown);
+  });
+
   it("an answer staggers the Sovereign: boss_stagger, stagger state, and blows land harder for its time; nothing of it outside a Reckoning", () => {
     const l = buildLoadout(crowned("husk_blade", 0, (p) => (p.player.level = 300)));
     const mk = (mode: "reckoning" | "boss") => new World({ stage: 90, loadout: l, seed: 3, mode, ...(mode === "reckoning" ? { reckoning: { sovereign: "void_queen" as const, tier: 1 as const, crowns: 1 } } : {}) });

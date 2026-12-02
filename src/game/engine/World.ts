@@ -32,7 +32,7 @@ import { generateItem, rollRarity } from "../economy/loot";
 import { ECHO_DELAY, ECHO_POWER, PRISM_MULT, STORM_EVERY, STORM_FORKS, STORM_FORK_POWER, STORM_FORK_RANGE, STORM_POWER, doubleChance, prismChance, tripleChance } from "../data/apex";
 import type { EquipmentItem } from "../progression/profile";
 import { SignatureRuntime, hasSignatures } from "../signatures/runtime";
-import { scaleReckoningBoss, type ReckoningSpec } from "../bosses/reckoning";
+import { resizeReckoningBoss, scaleReckoningBoss, type ReckoningSpec } from "../bosses/reckoning";
 import { AwakeningRuntime } from "../combat/awakening";
 import { CrownRuntime, courtPer, fieldsCrowned, hallStrike, legionStrike, wardensVigil } from "../summons/crowns";
 
@@ -380,6 +380,8 @@ export class World {
     this.player.stats = { ...loadout.stats };
     this.player.hp = Math.min(this.player.stats.maxHp, Math.max(1, Math.round(this.player.stats.maxHp * frac)));
     this.player.level = loadout.level;
+    // A Reckoning's Sovereign follows the warrior's might up, never down (bosses/reckoning.ts).
+    if (this.reckoning && this.boss) resizeReckoningBoss(this.boss, loadout, this.reckoning.tier, this.reckoning.sovereign);
     for (const s of loadout.summons) {
       const ent = this.summonEntity(s.instanceId);
       if (ent) {
