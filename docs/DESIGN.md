@@ -1426,6 +1426,51 @@ as with the Crownless King's: 0 to 27% more at the 50th percentile across runs (
 change the fight, so these runs do not replay alike), of which the staging is 0.1 to 0.3 ms and the rest
 the bodies its mechanics raise (images, courtiers, rods); a split's images no longer carry a white copy.
 
+## Late-game comfort
+
+What a veteran on AUTO (level 570, six shadows, every seal learned) should not have to fight.
+
+- **Auto-bind** (Settings, off by default). Essences bind on their own, at the chance a tap has and
+  by its rules: the same roll, pity, failure essence and rewards, never a free success. A species'
+  first bind is staged in full, as a tap would stage it (the very first bind and a Sovereign's first
+  stay certain, as they are for a tap); a Sovereign's essence binds from its victory card once the
+  card has been read (1.6 s). Repeats bind quietly, an essence 0.8 s after it shows and 0.45 s
+  apart, with one summary line ("Auto-bind: 4 bound · +60 essence, +4 shards") gathered for 1.5 s
+  and at most one every 4 s. A reveal on screen stops it; any other card holds the field's
+  essences, as it already held their fading. Three essences waiting with it off offer it once, a
+  switch under the BIND pill (`offer:autobind`); the pill says "auto" while it is on.
+- **Away.** Offline farming never bound anything: ordinary kills of a sworn species become shards
+  (with 3 essence each) as live, and the essences elites and unsworn species leave simply faded.
+  With auto-bind on, offline now rolls each essence the sampled cycles left, for sworn species only
+  (a first bind keeps its scene for the player), on its own random stream so the gear rolled is the
+  same either way. Off, the summary is what it was.
+- **Settings rows.** Damage numbers (All, Big hits, Off; the renderer reads it), Auto-bind and Show
+  frame rate. The readout gives the last whole second's average and the drawing tier the renderer's
+  governor uses now (it is read, never set), in 10 px type at the field's right edge, level with the
+  chain counter: clear of the army row, the news line, BIND and the abilities, and still there under a
+  reveal (what a phone struggles with).
+- **The army row.** The command switch is 186 px and never gives up width (six 30 px discs cut
+  "Guard" off at 412). From four shadows the discs are 26 px, 4 apart; where they still do not fit
+  beside the switch they take a line of their own at the right: six at 390 and below, five at 360,
+  three at 320. At 412 all six share the line. `viewports.spec.ts` holds one to six at 320 to 412.
+- **Repeatable tips** stop after `TIP_SEEN_LIMIT` (3) showings, counted in `tutorial.tipsSeen`
+  (progression/tips.ts), and are said at most once a session: elite notes (`elite:<affix>`), a
+  boss's counter line (`counter:<boss>`), a Rift Depth's rule (`depth:<twist>`), the readiness tips
+  on the boss sheet and the defeat card (`ready:<id>`, counted as the card opens), and the battle's
+  teaching lines (essence lingers, the Warden's essence, a shadow fallen, perfect dodge, focus).
+  The guided lessons and every reveal are first-time teaching, not tips: they never stop.
+- **The Next line** (Hero tab; the return card) is chosen by `nextGoal`. For everyone an unchosen,
+  open weapon path comes first, then a waiting boss. A veteran (an ascension, level 150, or the
+  Sovereigns' ground) then gets: a Sovereign beaten but not bound, the undiscovered signature skill
+  nearest its rule, a Rank Trial, a shadow ready for its star, skill points that can buy something,
+  an ability rank, the next gate ahead, and only then a technique. A beginner keeps the old order (a
+  mode to open, the next region, a rank, a technique).
+- **The weapon path.** Open and unchosen, it is a gilt-rimmed card at the head of the seals (on a
+  short phone, in the seal detail's place), a dot on the Skills tab until Skills is next opened
+  (`dot:weapon_path`), and the Next line; never a pop-up. The sheet says first that the choice is
+  permanent, shows each path's effect, and takes one only on a hold of a button that names it (a tap
+  reads a path).
+
 ## Testing
 
 - `npm run test`: unit tests for every rule, plus a balance harness that simulates whole runs with
