@@ -338,6 +338,35 @@ describe("the Monarch director: what each event stages", () => {
     expect(f.mon.counters.legions).toBe(LEGION_NAMED + 2);
   });
 
+  it("the Legion's bodies are part of its show while they stand by the target (the clarity fade leaves them whole)", () => {
+    const f = field();
+    f.mon.handle([legionEv([10, 11, 12], [10])]);
+    for (const id of [10, 11, 12]) expect(f.mon.involved(id)).toBe(true);
+    expect(f.mon.involved(13)).toBe(false);
+    f.run(LEGION_BLINK + 0.1);
+    expect(f.mon.involved(11)).toBe(true);
+    f.run(LEGION_LIFE);
+    for (const id of [10, 11, 12]) expect(f.mon.involved(id)).toBe(false);
+  });
+
+  it("its banners (the Reckoning's card, the Legion Strike's name) say where they stand while they show, for the figures to keep out", () => {
+    const f = field();
+    const out: { x: number; y: number; hw: number; hh: number }[] = [];
+    expect(f.mon.banners(out)).toBe(0);
+    f.mon.handle([{ type: "reckoning_start", defId: "storm_titan", tier: 2 }]);
+    f.mon.handle([{ type: "boss_intro", id: 1, defId: "storm_titan" }]);
+    f.run(0.5);
+    expect(f.mon.banners(out)).toBe(1);
+    expect(out[0]!.x).toBeCloseTo(206, 0);
+    expect(out[0]!.hw).toBeGreaterThan(100);
+    f.mon.handle([legionEv([10, 11], [10])]);
+    f.run(0.3);
+    expect(f.mon.banners(out)).toBe(2);
+    expect(out[1]!.hw).toBeCloseTo(206, 0);
+    f.run(TITLE_LIFE + 0.5);
+    expect(f.mon.banners(out)).toBe(0);
+  });
+
   it("the awakened paths: their procs, the pairing's accent, the warrior's blows in the path's colour", () => {
     for (const p of ["stormblade", "infernal", "voidfang"] as AwakenablePath[]) {
       const f = field();

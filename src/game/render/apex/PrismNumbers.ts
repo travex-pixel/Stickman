@@ -65,6 +65,8 @@ export class PrismNumbers {
   private zoom = 1;
   private readonly view: ViewBox = { minX: -Infinity, maxX: Infinity, minY: -Infinity, maxY: Infinity };
   private insetBottom = 0;
+  /** The foot of the interface's top cluster (screen px; 0: only the status bar's margin). */
+  private insetTop = 0;
   private readonly clampPt = { x: 0, y: 0 };
   private atlas: Texture | null = null;
   reduced = false;
@@ -152,7 +154,8 @@ export class PrismNumbers {
   }
 
   /** The visible view (base px) and the screen px a sheet covers at its foot: figures stay inside. */
-  setBounds(minX: number, maxX: number, minY = -Infinity, maxY = Infinity, insetBottom = 0): void {
+  setBounds(minX: number, maxX: number, minY = -Infinity, maxY = Infinity, insetBottom = 0, insetTop = 0): void {
+    this.insetTop = insetTop;
     const v = this.view;
     v.minX = minX;
     v.maxX = maxX;
@@ -296,7 +299,7 @@ export class PrismNumbers {
     f.holder.scale.set(s);
     if (this.view.maxX > this.view.minX) {
       // The glyphs inside the view with a margin (the soft bloom behind them may spill).
-      const p = clampInto(f.holder.x, f.holder.y, ((f.width + CELL_PAD * 2 + ATLAS * 0.1) * s) / 2, (CELL_H * s) / 2, this.view, this.zoom, this.insetBottom, this.clampPt);
+      const p = clampInto(f.holder.x, f.holder.y, ((f.width + CELL_PAD * 2 + ATLAS * 0.1) * s) / 2, (CELL_H * s) / 2, this.view, this.zoom, this.insetBottom, this.clampPt, this.insetTop);
       f.holder.position.set(p.x, p.y);
     }
     const k = 1 - f.life / LIFE;

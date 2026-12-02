@@ -32,7 +32,7 @@ vi.mock("pixi.js", async (orig) => {
 
 import { DamageNumbers, fmtNum } from "../../src/game/render/DamageNumbers";
 import { PrismNumbers } from "../../src/game/render/apex/PrismNumbers";
-import { ALLY_FADED_ALPHA, COVER_FULL, EDGE_MARGIN, MAX_FIGURES_SMALL, fitFor, ImportanceRef, MAX_FIGURES, MAX_WORDS, MERGE_WINDOW, SIZE_MAX, SIZE_MIN, TOP_MARGIN, admits, allyDepth, canMerge, clampInto, coverShare, fadeTarget, fadedAlpha, fmtDamage } from "../../src/game/render/clarity";
+import { ALLY_FADED_ALPHA, COVER_FULL, EDGE_MARGIN, MAX_FIGURES_SMALL, fitFor, ImportanceRef, MAX_FIGURES, MAX_WORDS, MERGE_WINDOW, SIZE_MAX, SIZE_MIN, TOP_MARGIN, HUD_GAP, admits, allyDepth, canMerge, clampInto, coverShare, fadeTarget, fadedAlpha, fmtDamage } from "../../src/game/render/clarity";
 import { DAMAGE_NUMBER_MODES } from "../../src/game/data/monarch";
 
 interface Slot {
@@ -205,6 +205,55 @@ describe("never off screen", () => {
       expect(apart(box(ls[i]!), { x: 380, y: 300, hw: 40, hh: 25 })).toBe(true);
       for (let j = i + 1; j < ls.length; j++) expect(apart(box(ls[i]!), box(ls[j]!))).toBe(true);
     }
+  });
+
+  it("keeps under the interface's top cluster (a boss fight's bar and army row), never above the status bar's margin", () => {
+    const view = { minX: 0, maxX: 400, minY: 0, maxY: 800 };
+    const out = { x: 0, y: 0 };
+    clampInto(100, 0, 20, 10, view, 1, 0, out, 120);
+    expect(out.y).toBe(120 + HUD_GAP + 10);
+    clampInto(100, 0, 20, 10, view, 2, 0, out, 120);
+    expect(out.y).toBe((120 + HUD_GAP) / 2 + 10);
+    clampInto(100, 0, 20, 10, view, 1, 0, out, 12);
+    expect(out.y).toBe(TOP_MARGIN + 10);
+    const n = new DamageNumbers(8);
+    n.setZoom(1);
+    n.setBounds(0, 412, 0, 800, 0, 130);
+    n.hit(200, 20, 10, 1, "4.25B", 0xffffff, "crit", true, undefined, false, { target: 1, amount: 4e9 });
+    n.spawn(200, 10, "STAGGERED", 0xffd77a, "word");
+    for (let i = 0; i < 20; i++) n.update(1 / 60);
+    for (const s of live(n)) expect(s.holder.y - (s.h * s.holder.scale.x) / 2).toBeGreaterThanOrEqual(130 + HUD_GAP - 0.01);
+  });
+
+  it("a word keeps its place over figures, and figures and words keep out of a banner, to its nearer side", () => {
+    const n = new DamageNumbers(32);
+    n.setZoom(1);
+    n.setBounds(0, 412, 0, 800, 0);
+    const box = (s: Slot) => ({ x: s.holder.x, y: s.holder.y, hw: (s.w * s.holder.scale.x) / 2, hh: (s.h * s.holder.scale.x) / 2 });
+    const apart = (a: { x: number; y: number; hw: number; hh: number }, b: { x: number; y: number; hw: number; hh: number }) => Math.abs(a.x - b.x) >= a.hw + b.hw - 0.01 || Math.abs(a.y - b.y) >= a.hh + b.hh - 0.01;
+    // Figures already up where a word arrives: the word stays where it was put.
+    for (let i = 0; i < 3; i++) n.hit(180, 300, 10, 1, "1.20M", 0xffffff, "crit", true, undefined, false, { target: i, amount: 1.2e6 });
+    n.update(0.1);
+    n.spawn(220, 290, "STAGGERED", 0xffd77a, "word");
+    const word = live(n).find((s) => s.style === "word")!;
+    const at = { x: word.holder.x, y: word.holder.y };
+    n.update(1 / 60);
+    expect(word.holder.x).toBeCloseTo(at.x, 3);
+    expect(Math.abs(word.holder.y - at.y)).toBeLessThan(2);
+    for (const s of live(n)) if (s !== word) expect(apart(box(s), box(word))).toBe(true);
+    // A banner across the screen: none over it, and one above its middle goes above it.
+    const band = { x: 206, y: 400, hw: 206, hh: 22 };
+    n.clear();
+    n.hit(100, 392, 10, 1, "3.10B", 0xffffff, "crit", true, undefined, false, { target: 9, amount: 3.1e9 });
+    n.hit(300, 420, 10, 1, "2.40B", 0xffffff, "crit", true, undefined, false, { target: 8, amount: 2.4e9 });
+    n.setBanners([band], 1);
+    n.update(1 / 60);
+    const [a, b] = live(n);
+    expect(apart(box(a!), band)).toBe(true);
+    expect(apart(box(b!), band)).toBe(true);
+    expect(a!.holder.y).toBeLessThan(band.y);
+    expect(b!.holder.y).toBeGreaterThan(band.y);
+    n.setBanners([], 0);
   });
 
   it("keeps prismatic figures inside the view too", () => {

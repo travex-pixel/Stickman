@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Button } from "@/components/ui/Button";
 import { Meter } from "@/components/ui/Meter";
@@ -61,8 +61,9 @@ function TopCluster() {
   const hint = useBossCounter();
   const short = useShortScreen();
   const newsUp = useUi((u) => u.toasts.length > 0);
+  const ref = useHudTop();
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col gap-3 px-3 pt-3">
+    <div ref={ref} className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col gap-3 px-3 pt-3">
       <BossBar />
       <ModeHud />
       {/* On a short screen the field has room for the hint or the army row, not both: the row
@@ -73,6 +74,45 @@ function TopCluster() {
       <BossHint counter={short && newsUp ? null : hint} />
     </div>
   );
+}
+
+/** What stands at the top of the field for the whole fight (not the passing news or the boss's hint). */
+const HUD_TOP_PARTS = '[data-testid="boss-bar"], [data-testid="mode-hud"], [data-testid="army-row"]';
+
+/**
+ * Tells the renderer where the top cluster's standing rows end (the boss bar, the mode's status,
+ * the army row), so damage figures and the Fury's total keep under them. Measured on every change
+ * of the cluster's size (a boss bar arriving, the army row wrapping on a narrow phone).
+ */
+function useHudTop() {
+  const c = useController();
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let last = -1;
+    let to: typeof c.renderer = null;
+    const update = () => {
+      let foot = 0;
+      for (const part of el.querySelectorAll<HTMLElement>(HUD_TOP_PARTS)) foot = Math.max(foot, part.offsetTop + part.offsetHeight);
+      if (foot !== last || c.renderer !== to) {
+        last = foot;
+        to = c.renderer;
+        to?.setHudTop(foot);
+      }
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    // The renderer attaches after the interface mounts (and again after a detach): told once it is there.
+    const id = window.setInterval(update, 1000);
+    return () => {
+      ro.disconnect();
+      window.clearInterval(id);
+      c.renderer?.setHudTop(0);
+    };
+  }, [c]);
+  return ref;
 }
 
 /** Boss name in serif at the left, phase ticks at the right, a 4px crimson meter with a damage ghost. */

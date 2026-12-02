@@ -123,6 +123,8 @@ export class DamageNumbers {
   /** The view (base px), the bottom inset (screen px): every figure is kept inside it. */
   private readonly view: ViewBox = { minX: -Infinity, maxX: Infinity, minY: -Infinity, maxY: Infinity };
   private insetBottom = 0;
+  /** The foot of the interface's top cluster (screen px; 0: only the status bar's margin). */
+  private insetTop = 0;
   private readonly clampPt = { x: 0, y: 0 };
   /** Figures shown outside this pool (the prismatic ones), counted against the cap. */
   extraLive = 0;
@@ -322,7 +324,8 @@ export class DamageNumbers {
    * inside it with a margin (clarity.ts, `clampInto`), whatever pushed it (its drift, the stack, the
    * warrior's box). Without a vertical span only the sides are kept.
    */
-  setBounds(minX: number, maxX: number, minY = -Infinity, maxY = Infinity, insetBottom = 0): void {
+  setBounds(minX: number, maxX: number, minY = -Infinity, maxY = Infinity, insetBottom = 0, insetTop = 0): void {
+    this.insetTop = insetTop;
     const v = this.view;
     v.minX = minX;
     v.maxX = maxX;
@@ -732,7 +735,7 @@ export class DamageNumbers {
   private keepInView(n: Num): void {
     if (!(this.view.maxX > this.view.minX)) return;
     const s = n.holder.scale.x;
-    const p = clampInto(n.holder.x, n.holder.y, (n.w * s) / 2, (n.h * s) / 2, this.view, this.zoom, this.insetBottom, this.clampPt);
+    const p = clampInto(n.holder.x, n.holder.y, (n.w * s) / 2, (n.h * s) / 2, this.view, this.zoom, this.insetBottom, this.clampPt, this.insetTop);
     n.holder.position.set(p.x, p.y);
   }
 
@@ -822,32 +825,62 @@ export class DamageNumbers {
     this.obstacleCount = count;
   }
 
+  /** Banners shown over the field this frame (a title card, a moment's name; base px: centre and half size). */
+  private readonly banners: { x: number; y: number; hw: number; hh: number }[] = [];
+  private bannerCount = 0;
+
   /**
-   * No figure or word over another: kept inside the view, several pressed toward one edge would
-   * pile up. The older keep their place; a newer one that overlaps a figure (or a prismatic one)
-   * moves just below it, or above when the view's foot stops it, and is kept in view again.
+   * The rects of the banners on screen this frame (base px). Figures and words keep out of them,
+   * to the nearer side, so a banner always reads.
+   */
+  setBanners(boxes: readonly { x: number; y: number; hw: number; hh: number }[], count: number): void {
+    for (let i = 0; i < count; i++) {
+      const b = boxes[i]!;
+      const o = (this.banners[i] ??= { x: 0, y: 0, hw: 0, hh: 0 });
+      o.x = b.x;
+      o.y = b.y;
+      o.hw = b.hw;
+      o.hh = b.hh;
+    }
+    this.bannerCount = count;
+  }
+
+  /**
+   * No figure or word over another, nor over a banner: kept inside the view, several pressed toward
+   * one edge would pile up. Words (they say what happened: STAGGERED, an ultimate's name) keep their
+   * place before figures, and the older before the newer; one that overlaps a banner moves to its
+   * nearer side, one that overlaps a figure, a word or a prismatic one moves just below it (above
+   * when the view's foot stops it), and is kept in view again.
    */
   private separate(): void {
     const list = this.sepList;
     list.length = 0;
     for (const n of this.pool) if (n.active) list.push(n);
-    if (list.length + this.obstacleCount < 2) return;
-    list.sort((a, b) => b.age - a.age);
+    const fixed = this.bannerCount + this.obstacleCount;
+    if (list.length === 0 || list.length + fixed < 2) return;
+    list.sort(bySeparationOrder);
     const gap = 2 / this.zoom;
     for (let i = 0; i < list.length; i++) {
       const n = list[i]!;
       for (let pass = 0; pass < 4; pass++) {
         let moved = false;
-        for (let j = 0; j < this.obstacleCount + i; j++) {
+        for (let j = 0; j < fixed + i; j++) {
           let ox: number, oy: number, ohw: number, ohh: number;
-          if (j < this.obstacleCount) {
-            const o = this.obstacles[j]!;
+          const banner = j < this.bannerCount;
+          if (banner) {
+            const o = this.banners[j]!;
+            ox = o.x;
+            oy = o.y;
+            ohw = o.hw;
+            ohh = o.hh;
+          } else if (j < fixed) {
+            const o = this.obstacles[j - this.bannerCount]!;
             ox = o.x;
             oy = o.y;
             ohw = o.hw;
             ohh = o.hh;
           } else {
-            const o = list[j - this.obstacleCount]!;
+            const o = list[j - fixed]!;
             const os = o.holder.scale.x;
             ox = o.holder.x;
             oy = o.holder.y;
@@ -859,10 +892,14 @@ export class DamageNumbers {
           const hh = (n.h * s) / 2;
           if (Math.abs(n.holder.x - ox) >= hw + ohw || Math.abs(n.holder.y - oy) >= hh + ohh) continue;
           const below = oy + ohh + hh + gap;
-          n.holder.y = below;
+          const above = oy - ohh - hh - gap;
+          // A banner: out to its nearer side (the other when the view stops it there).
+          const first = banner && n.holder.y < oy ? above : below;
+          const second = first === below ? above : below;
+          n.holder.y = first;
           this.keepInView(n);
-          if (n.holder.y < below - 0.5) {
-            n.holder.y = oy - ohh - hh - gap;
+          if (Math.abs(n.holder.y - first) > 0.5) {
+            n.holder.y = second;
             this.keepInView(n);
           }
           moved = true;
@@ -889,6 +926,13 @@ export class DamageNumbers {
 }
 
 /** The CSS font family the damage figures use (the numeral face once loaded, else the interface sans). */
+/** Words before figures, then the older before the newer: who keeps their place when two meet. */
+function bySeparationOrder(a: Num, b: Num): number {
+  const wa = a.style === "word" || a.style === "label" ? 1 : 0;
+  const wb = b.style === "word" || b.style === "label" ? 1 : 0;
+  return wa !== wb ? wb - wa : b.age - a.age;
+}
+
 export function numeralFont(): string {
   const ui = uiFamily();
   return numeralFamily ? `"${numeralFamily}", ${ui}` : ui;

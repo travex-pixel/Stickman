@@ -270,6 +270,46 @@ export class MonarchDirector {
     return out;
   }
 
+  /**
+   * Whether a body is one of the Legion Strike's, while its figure stands by the target (its blink
+   * in to its blink back). Like a signature skill's show, those bodies are left whole: the
+   * battlefield clarity rules neither fade them nor draw them behind the warrior.
+   */
+  involved(id: number): boolean {
+    const back = LEGION_LIFE * 0.62;
+    for (const L of this.legions) if (L.t < back && L.ids.includes(id)) return true;
+    return false;
+  }
+
+  /**
+   * The screen rects (screen px: centre and half size) of its banners showing this frame: the
+   * Reckoning's title card and the Legion Strike's name on its ribbon. Damage figures keep out of
+   * them (the renderer hands them to the figures), so a banner always reads. Returns the count.
+   */
+  banners(out: { x: number; y: number; hw: number; hh: number }[]): number {
+    let n = 0;
+    const t = this.title;
+    if (t && t.visible && t.alpha > 0.15) {
+      const b = (out[n++] ??= { x: 0, y: 0, hw: 0, hh: 0 });
+      const s = t.scale.y;
+      // The eyebrow over the numeral, the rules either side, the tier's diamonds under it.
+      b.x = t.x;
+      b.y = t.y + 6 * s;
+      b.hw = 128 * s;
+      b.hh = 42 * s;
+    }
+    const l = this.legionTitle;
+    if (l && l.visible && l.alpha > 0.15) {
+      const b = (out[n++] ??= { x: 0, y: 0, hw: 0, hh: 0 });
+      const { w } = this.host.screen();
+      b.x = w / 2;
+      b.y = l.y;
+      b.hw = w / 2;
+      b.hh = 22;
+    }
+    return n;
+  }
+
   /** The warrior's blade colour this fight (his trail, his cut's crescent): the path's when awakened. */
   blade(fallback: number): number {
     return this.bladeTint >= 0 ? this.bladeTint : fallback;

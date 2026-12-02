@@ -206,6 +206,8 @@ const FURY_SETTLE = 14;
 const FURY_NUMBER_LIFE = 0.36;
 const TALLY_SCREEN_X = 0.65;
 const TALLY_SCREEN_Y = 84;
+/** The total's centre under the foot of the interface's top cluster (screen px). */
+const TALLY_UNDER_HUD = 30;
 
 type FuryStepEvent = Extract<GameEvent, { type: "fury_step" }>;
 
@@ -650,6 +652,16 @@ export class BattleRenderer implements ImpactHost {
     this.numbers?.setMode(mode);
   }
 
+  /**
+   * The foot of the interface's top cluster over the field (screen px from the canvas top: the boss
+   * bar, the mode's status, the army row): damage figures, words and the Fury's total keep under it.
+   */
+  setHudTop(px: number): void {
+    this.hudTop = Math.max(0, Math.min(this.height * 0.4, px));
+  }
+
+  private hudTop = 0;
+
   setViewportInsets(insets: { bottom: number }): void {
     this.camera.setInsets(insets.bottom);
     this.sandbox?.layout(this.width, this.height, this.camera.insetBottom);
@@ -871,9 +883,9 @@ export class BattleRenderer implements ImpactHost {
     // The figures are kept inside this frame's view (set before anything moves them this frame).
     // The band at the foot holds the ability medallions: figures stay above it (and any sheet).
     const foot = this.camera.insetBottom + MEDALLION_RESERVE;
-    this.numbers.setBounds(this.vis.minX, this.vis.maxX, this.vis.minY, this.vis.maxY, foot);
+    this.numbers.setBounds(this.vis.minX, this.vis.maxX, this.vis.minY, this.vis.maxY, foot, this.hudTop);
     this.numbers.setZoom(o.scale);
-    this.apex.prism.setBounds(this.vis.minX, this.vis.maxX, this.vis.minY, this.vis.maxY, foot);
+    this.apex.prism.setBounds(this.vis.minX, this.vis.maxX, this.vis.minY, this.vis.maxY, foot, this.hudTop);
     this.apex.prism.setZoom(o.scale);
     this.numbers.extraLive = this.apex.prism.liveCount;
     this.background?.setCamera((this.camera.cx - this.width / 2) / Math.max(1, this.width / 2));
@@ -894,11 +906,12 @@ export class BattleRenderer implements ImpactHost {
     if (perf) this.sec(5);
     this.particles.update(fxDt);
     if (this.numbers.tallyOn) {
-      this.camera.unproject(this.width * TALLY_SCREEN_X, TALLY_SCREEN_Y, this.pt);
+      this.camera.unproject(this.width * TALLY_SCREEN_X, Math.max(TALLY_SCREEN_Y, this.hudTop + TALLY_UNDER_HUD), this.pt);
       this.numbers.placeTally(this.pt.x, this.pt.y);
     }
     // The pool's figures keep clear of the prismatic ones (moved this frame by the Apex update).
     this.numbers.setObstacles(this.prismBoxes, this.apex.prism.boxes(this.prismBoxes));
+    this.syncBanners();
     this.numbers.update(dt);
     if (perf) this.sec(6);
     this.updateCinematic(dt);
@@ -931,6 +944,27 @@ export class BattleRenderer implements ImpactHost {
         }
       }
     } else app.render();
+  }
+
+  private readonly bannerBoxes: { x: number; y: number; hw: number; hh: number }[] = [];
+
+  /**
+   * Banners drawn over the field in screen space (the Reckoning's title card, the Legion Strike's
+   * name) sit above the figures; the figures also keep out of their rects (base px) while they show.
+   */
+  private syncBanners(): void {
+    const boxes = this.bannerBoxes;
+    const n = this.monarch.banners(boxes);
+    const z = this.camera.out.scale > 0 ? this.camera.out.scale : 1;
+    for (let i = 0; i < n; i++) {
+      const b = boxes[i]!;
+      this.camera.unproject(b.x, b.y, this.pt);
+      b.x = this.pt.x;
+      b.y = this.pt.y;
+      b.hw /= z;
+      b.hh /= z;
+    }
+    this.numbers.setBanners(boxes, n);
   }
 
   /** Perf only: charge the time since the last mark to section `i`. */
@@ -1110,9 +1144,12 @@ export class BattleRenderer implements ImpactHost {
           a.minY = sy - top;
           share = coverShare(wb, a);
         }
-        const exempt = share > 0 && this.sig.involved(e.id);
+        // The Legion Strike's bodies are the same: moved to its target (after this test, by their
+        // body modifiers), they are whole from the blink in, whatever their own place covers.
+        const legion = this.monarch.involved(e.id);
+        const exempt = share > 0 && (legion || this.sig.involved(e.id));
         if (share > 0 && !exempt) rig.root.zIndex = allyDepth(y, wb.y, true);
-        v.veil = damp(v.veil, fadeTarget(share, exempt), FADE_RATE, realDt > 0 ? realDt : this.frameDt);
+        v.veil = legion ? 0 : damp(v.veil, fadeTarget(share, exempt), FADE_RATE, realDt > 0 ? realDt : this.frameDt);
         if (v.veil > 0.01) {
           rig.root.alpha = Math.min(rig.root.alpha, fadedAlpha(v.veil));
           if (v.veil > crowd) crowd = v.veil;
@@ -3295,7 +3332,11 @@ export class BattleRenderer implements ImpactHost {
       const v = this.views.get(id);
       if (!v) continue;
       const root = v.rig.root;
-      if (m.dx !== 0 || m.dy !== 0) root.position.set(root.x + m.dx, root.y + m.dy);
+      if (m.dx !== 0 || m.dy !== 0) {
+        root.position.set(root.x + m.dx, root.y + m.dy);
+        // Drawn at the depth of the place it is moved to (the Legion Strike's bodies by its target).
+        if (m.dy !== 0) root.zIndex += (m.dy * WORLD_D) / Math.max(1, this.groundBottom - this.groundTop);
+      }
       if (m.stretch !== 0) {
         root.scale.set(root.scale.x * (1 + m.stretch * 0.25), root.scale.y * (1 - m.stretch * 0.08));
         root.skew.x = -m.lean * m.stretch * 0.5;

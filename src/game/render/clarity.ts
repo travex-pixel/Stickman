@@ -189,16 +189,21 @@ export const EDGE_MARGIN = 8;
 export const TOP_MARGIN = 46;
 export const BOTTOM_MARGIN = 10;
 
+/** Room kept under the interface's top cluster (the boss bar, the army row), screen px. */
+export const HUD_GAP = 6;
+
 /**
  * Keep a figure of half-size (hw, hh) centred at (x, y) inside `view`, `zoom` screen px per unit,
- * the bottom lifted by `insetBottom` screen px (a sheet over the field). A figure wider than the
- * view is centred. Writes the result into `out`.
+ * the bottom lifted by `insetBottom` screen px (a sheet over the field) and the top kept under
+ * `insetTop` screen px (the foot of the interface's top cluster: in a boss fight the boss bar and
+ * the army row; never less than the status bar's `TOP_MARGIN`). A figure wider than the view is
+ * centred. Writes the result into `out`.
  */
-export function clampInto(x: number, y: number, hw: number, hh: number, view: ViewBox, zoom: number, insetBottom: number, out: { x: number; y: number }): { x: number; y: number } {
+export function clampInto(x: number, y: number, hw: number, hh: number, view: ViewBox, zoom: number, insetBottom: number, out: { x: number; y: number }, insetTop = 0): { x: number; y: number } {
   const z = zoom > 0 ? zoom : 1;
   const x0 = view.minX + EDGE_MARGIN / z + hw;
   const x1 = view.maxX - EDGE_MARGIN / z - hw;
-  const y0 = view.minY + TOP_MARGIN / z + hh;
+  const y0 = view.minY + Math.max(TOP_MARGIN, insetTop > 0 ? insetTop + HUD_GAP : 0) / z + hh;
   const y1 = view.maxY - (BOTTOM_MARGIN + insetBottom) / z - hh;
   out.x = x0 > x1 ? (view.minX + view.maxX) / 2 : x < x0 ? x0 : x > x1 ? x1 : x;
   out.y = y0 > y1 ? (y0 + y1) / 2 : y < y0 ? y0 : y > y1 ? y1 : y;
