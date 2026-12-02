@@ -33,6 +33,9 @@ export function takeTip(p: Profile, id: string, limit = TIP_SEEN_LIMIT): boolean
   return true;
 }
 
+/** The Skills tab's dot for an unchosen weapon path: shown until Skills is first opened (limit 1). */
+export const WEAPON_PATH_DOT = "dot:weapon_path";
+
 /** Retires `id` for good (a one-time offer answered, a dot whose news was read). */
 export function retireTip(p: Profile, id: string, limit = TIP_SEEN_LIMIT): void {
   p.tutorial.tipsSeen ??= {};

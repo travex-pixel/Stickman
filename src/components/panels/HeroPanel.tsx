@@ -15,7 +15,7 @@ import { aetherFor, canAscend, romanAscension, spendableAether } from "@/game/pr
 import { bestStatBuy, computePlayerStats, isStatUnlocked, profilePower, MILESTONE_EVERY, MILESTONE_MULT, statAtCeiling, statRoad, statRoadText, statUnlockRule, statUpgradeCost, statCap } from "@/game/progression/stats";
 import type { Profile } from "@/game/progression/profile";
 import { canAttemptTrial, nextRankStep, rankLetter } from "@/game/progression/ranks";
-import { nextMilestone } from "@/game/progression/milestones";
+import { nextGoal } from "@/game/progression/milestones";
 import { fmt, fmtStat } from "@/lib/format";
 import { cn } from "@/lib/cn";
 
@@ -329,17 +329,27 @@ function PowerReadout({ power, short, onOpen }: { power: number; short: boolean;
 function NextGoal() {
   const c = useController();
   const profile = useProfileRef();
-  const text = nextMilestone(profile);
+  const goal = nextGoal(profile);
+  const text = goal.text;
   const go = () => {
-    if (profile.progress.bossGate) c.openBossChallenge();
-    else if (text.startsWith("Learn")) c.setPanel("skills");
-    else if (text.startsWith("Take the Rank Trial") && canAttemptTrial(profile)) c.startMode("trial");
-    else c.setPanel("rift");
+    switch (goal.go) {
+      case "path":
+        return c.openWeaponPath();
+      case "boss":
+        return c.openBossChallenge();
+      case "signatures":
+        return c.openSignatures();
+      case "trial":
+        return canAttemptTrial(profile) ? c.startMode("trial") : c.setPanel("rift");
+      default:
+        return c.setPanel(goal.go);
+    }
   };
   return (
-    <button className="press-fill -mx-4 -mt-2 mb-1 hidden h-11 shrink-0 items-center gap-2 px-4 text-left [@media(min-height:800px)]:flex" onClick={go} data-testid="next-goal" aria-label={`Next goal: ${text}`}>
+    <button className="press-fill -mx-4 -mt-2 mb-1 hidden h-11 shrink-0 items-center gap-2 px-4 text-left [@media(min-height:800px)]:flex" onClick={go} data-testid="next-goal" data-goal={goal.id} aria-label={`Next goal: ${text}`}>
       <span className="t-label text-t2 shrink-0">Next</span>
-      <span className="t-label text-t1 min-w-0 flex-1 truncate">{text}</span>
+      {goal.go === "path" && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-gold" aria-hidden="true" />}
+      <span className={cn("t-label min-w-0 flex-1 truncate", goal.go === "path" ? "text-gold" : "text-t1")}>{text}</span>
       <Icon name="chevron" size={16} className="shrink-0 text-t2" />
     </button>
   );

@@ -16,7 +16,8 @@ import { replayClass } from "@/hooks/useShake";
 import { SKILL_BRANCH_INFO, type SkillBranch } from "@/game/data/skills";
 import { BRANCH_PURPOSE, branchSummary, canUnlockSkill, nextSkillPointLevel, nodeEffectText, skillsInBranch } from "@/game/progression/skills";
 import { computeModifiers } from "@/game/progression/stats";
-import { weaponPathDef } from "@/game/progression/weaponPaths";
+import { WEAPON_PATHS, weaponPathDef } from "@/game/progression/weaponPaths";
+import { weaponPathWaiting } from "@/game/progression/milestones";
 import { cn } from "@/lib/cn";
 import { useShortScreen } from "@/hooks/useShortScreen";
 import { fmt } from "@/lib/format";
@@ -150,6 +151,7 @@ function SealsView({ branch, short }: { branch: SkillBranch; short: boolean }) {
   const check = canUnlockSkill(profile, selected.id);
   const mods = computeModifiers(profile);
   const path = weaponPathDef(profile.player.weaponPath);
+  const pathWaiting = weaponPathWaiting(profile);
   const learnedCount = nodes.filter((n) => learned(n.id)).length;
   // Learning: the seal fills from its centre, then the line to the next seal draws in.
   const fills = useRef<(HTMLSpanElement | null)[]>([]);
@@ -175,7 +177,11 @@ function SealsView({ branch, short }: { branch: SkillBranch; short: boolean }) {
   const learnLabel = check.ok ? `Learn · ${selected.cost} ${selected.cost === 1 ? "point" : "points"}` : check.reason === "requires" ? "Learn the seal before" : `Needs ${selected.cost} ${selected.cost === 1 ? "point" : "points"}`;
   return (
     <>
-      {/* What the branch is for, and what it gives now, in plain numbers. */}
+      {/* An unchosen weapon path takes this line until it is chosen: the one choice not to miss. */}
+      {pathWaiting ? (
+        <WeaponPathCard short={short} />
+      ) : (
+      /* What the branch is for, and what it gives now, in plain numbers. */
       <div className="mt-1 shrink-0 min-w-0" data-testid="branch-summary">
         {!short && <p className="t-caption text-t2 truncate">{BRANCH_PURPOSE[branch]}</p>}
         <p className="t-caption truncate">
@@ -189,6 +195,7 @@ function SealsView({ branch, short }: { branch: SkillBranch; short: boolean }) {
           )}
         </p>
       </div>
+      )}
       <div className={cn("relative flex items-center justify-between shrink-0 mb-4", short ? "mt-1.5" : "mt-2.5")} style={{ height: hit }}>
         {nodes.map((n, i) => {
           const has = learned(n.id);
@@ -253,23 +260,47 @@ function SealsView({ branch, short }: { branch: SkillBranch; short: boolean }) {
               {compact && check.ok ? `Learn · ${selected.cost}` : compact && check.reason === "points" ? `Needs ${selected.cost}` : learnLabel}
             </Button>
           )}
-          {mods.weaponPathUnlocked && (
+          {mods.weaponPathUnlocked && path && (
             <Button
               variant="quiet"
               size={compact ? "sm" : "md"}
               className={cn("shrink-0", compact ? "px-3" : "px-4")}
-              onClick={() => !path && c.openWeaponPath()}
+              onClick={() => c.toast(`${path.name}: ${path.description}`, "info")}
               data-testid="weapon-path-button"
-              aria-label={path ? `Weapon path: ${path.name}` : "Choose a weapon path"}
-              leading={!path ? <span className="h-1.5 w-1.5 rounded-full bg-gold" aria-hidden="true" /> : undefined}
+              aria-label={`Weapon path: ${path.name}`}
             >
               {/* Compact: the path is a glyph, so the selected seal's name keeps its room. */}
-              {compact ? <Icon name="sword" size={16} /> : path ? path.name : "Weapon path"}
+              {compact ? <Icon name="sword" size={16} /> : path.name}
             </Button>
           )}
         </div>
       </div>
     </>
+  );
+}
+
+/**
+ * The weapon path, open and unchosen: a gilt-rimmed card at the head of the seals (where the
+ * branch's summary sits otherwise) that opens the choice. No pop-up: it waits here, and on the
+ * Hero tab's "Next" line, until the path is chosen.
+ */
+function WeaponPathCard({ short }: { short: boolean }) {
+  const c = useController();
+  return (
+    <button
+      className="press relative mt-1 flex min-h-11 w-full shrink-0 items-center gap-3 rounded-[14px] bg-[var(--tint-gold)] px-3 py-1.5 text-left"
+      onClick={() => c.openWeaponPath()}
+      data-testid="weapon-path-card"
+      aria-label="Choose your weapon path: Stormblade, Infernal or Voidfang. Once, for good."
+    >
+      <span className="pointer-events-none absolute inset-0 rounded-[14px] shadow-[inset_0_0_0_1px_rgba(218,184,108,0.42)]" aria-hidden="true" />
+      <Icon name="sword" size={18} className="shrink-0 text-gold" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="t-label text-gold truncate">Choose your weapon path</span>
+        {!short && <span className="t-caption text-t2 truncate">{WEAPON_PATHS.map((w) => w.name).join(" · ")}. Once, for good.</span>}
+      </span>
+      <Icon name="chevron" size={16} className="shrink-0 text-t2" />
+    </button>
   );
 }
 

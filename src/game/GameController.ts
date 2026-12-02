@@ -60,7 +60,8 @@ import type { BattleRenderer } from "./render/BattleRenderer";
 import { summonDef } from "./data/summons";
 import { REDUCED_FADE, REVEAL_LENGTH, oathRate, selectReveal, type AriseCue, type RevealStaging } from "./render/cinematics/reveal";
 import { WEAPON_PATHS } from "./progression/weaponPaths";
-import { takeTip, tipOpen } from "./progression/tips";
+import { retireTip, takeTip, tipOpen, WEAPON_PATH_DOT } from "./progression/tips";
+import { weaponPathWaiting } from "./progression/milestones";
 import { awakenPath as awakenPathRule, canStartReckoning, crownShadow as crownShadowRule } from "./progression/monarch";
 import type { ReckoningTier } from "./data/monarch";
 import type { SovereignId } from "./data/sovereigns";
@@ -2513,6 +2514,12 @@ export class GameController {
     this.userGesture();
     this.sfx("ui_tap", { volume: 0.4 });
     this.uiStore.update((u) => ({ ...u, panel, newBadges: { ...u.newBadges, [panel]: false } }));
+    // The Skills tab's dot for an unchosen weapon path is news once: opening Skills reads it (the
+    // card there stays until the path is chosen).
+    if (panel === "skills" && weaponPathWaiting(this.profile) && tipOpen(this.profile, WEAPON_PATH_DOT, 1)) {
+      retireTip(this.profile, WEAPON_PATH_DOT, 1);
+      this.commitSoon();
+    }
   }
 
   selectSummon(id: string | null): void {
