@@ -188,9 +188,13 @@ function ArmyRow() {
     const [id, defId, hp] = part.split(":");
     return { id: id!, defId: defId!, hp: Number(hp) };
   });
+  // Five shadows and more draw a little smaller and closer. The command switch never gives up
+  // width (six full discs cut "Guard" off at 412px): where both still do not fit on one line (six
+  // under 400px, five under 360), the army steps down to a line of its own, at the right.
+  const many = summons.length >= 5;
   return (
-    <div className="flex items-start justify-between gap-2 min-w-0">
-      <div className="pointer-events-auto min-w-0">
+    <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1 min-w-0" data-testid="army-row">
+      <div className="pointer-events-auto shrink-0">
         <Segmented
           tone="glass"
           label="Army command"
@@ -204,9 +208,9 @@ function ArmyRow() {
           ))}
         </Segmented>
       </div>
-      <div className="flex gap-2 shrink-0 pt-[3px]" data-testid="summon-strip">
+      <div className={cn("ml-auto flex shrink-0", many ? "gap-1 pt-[5px]" : "gap-2 pt-[3px]")} data-testid="summon-strip">
         {summons.map((s) => (
-          <ArmyDisc key={s.id} defId={s.defId} hp={Math.max(0, s.hp) / 50} alive={s.hp >= 0} />
+          <ArmyDisc key={s.id} defId={s.defId} hp={Math.max(0, s.hp) / 50} alive={s.hp >= 0} size={many ? 26 : 30} />
         ))}
       </div>
     </div>
@@ -214,17 +218,18 @@ function ArmyRow() {
 }
 
 /** A plain disc: the shadow's role as a glyph inside a jade health ring (grey and 50% when down). */
-function ArmyDisc({ defId, hp, alive }: { defId: string; hp: number; alive: boolean }) {
-  const r = 14.25;
+function ArmyDisc({ defId, hp, alive, size = 30 }: { defId: string; hp: number; alive: boolean; size?: number }) {
+  const c = size / 2;
+  const r = c - 0.75;
   const len = 2 * Math.PI * r;
   const def = SUMMONS[defId];
   const glyph = def ? ROLE_GLYPH[def.role] : undefined;
   return (
-    <span className={cn("relative flex h-[30px] w-[30px] items-center justify-center rounded-full glass-flat transition-opacity duration-200", !alive && "opacity-50")} title={def?.name} aria-label={`${def?.name ?? "Shadow"}${alive ? `, ${Math.round(hp * 100)}% health` : ", down"}`}>
-      {glyph ? <Icon name={glyph} size={14} className={alive ? "text-t1" : "text-t2"} /> : <span className="t-caption text-t1">{(def?.name ?? "?").charAt(0)}</span>}
-      <svg className="absolute inset-0 -rotate-90" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
-        <circle cx="15" cy="15" r={r} fill="none" stroke="rgba(255,255,255,0.13)" strokeWidth="1.5" />
-        {alive && <circle cx="15" cy="15" r={r} fill="none" stroke="var(--color-jade)" strokeWidth="1.5" strokeDasharray={len} strokeDashoffset={len * (1 - Math.max(0, Math.min(1, hp)))} strokeLinecap="round" />}
+    <span className={cn("relative flex items-center justify-center rounded-full glass-flat transition-opacity duration-200", !alive && "opacity-50")} style={{ width: size, height: size }} title={def?.name} aria-label={`${def?.name ?? "Shadow"}${alive ? `, ${Math.round(hp * 100)}% health` : ", down"}`} data-testid="army-disc">
+      {glyph ? <Icon name={glyph} size={size >= 30 ? 14 : 13} className={alive ? "text-t1" : "text-t2"} /> : <span className="t-caption text-t1">{(def?.name ?? "?").charAt(0)}</span>}
+      <svg className="absolute inset-0 -rotate-90" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+        <circle cx={c} cy={c} r={r} fill="none" stroke="rgba(255,255,255,0.13)" strokeWidth="1.5" />
+        {alive && <circle cx={c} cy={c} r={r} fill="none" stroke="var(--color-jade)" strokeWidth="1.5" strokeDasharray={len} strokeDashoffset={len * (1 - Math.max(0, Math.min(1, hp)))} strokeLinecap="round" />}
       </svg>
     </span>
   );
