@@ -91,6 +91,3 @@ export const MONARCH_TIERS: Record<VisualQuality, MonarchTier> = {
   balanced: { legionImages: 6, mirrors: 5, sigils: 8, stackFoes: 8, eyeArms: 2, imageEvery: 0.18, blowEvery: 0.1 },
   performance: { legionImages: 3, mirrors: 4, sigils: 5, stackFoes: 5, eyeArms: 1, imageEvery: 0.3, blowEvery: 0.18 },
 };
-
-/** The Sovereign's name as the title card writes it. */
-export const SOVEREIGN_NAME: Record<SovereignId, string> = { mirror_knight: "The Mirror Knight", storm_titan: "The Storm Titan", void_queen: "The Void Queen" };

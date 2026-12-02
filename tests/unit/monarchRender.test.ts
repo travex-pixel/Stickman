@@ -200,7 +200,7 @@ describe("the Monarch director: what each event stages", () => {
     f.mon.handle([{ type: "boss_intro", id: 1, defId: "storm_titan" }]);
     expect(f.mon.counters.titles).toBe(1);
     const texts = f.screen.children[0]!.children.filter((c) => "text" in c).map((c) => (c as unknown as { text: string }).text);
-    expect(texts).toEqual(["RECKONING", "II", "THE STORM TITAN"]);
+    expect(texts).toEqual(["RECKONING", "II"]);
     f.run(0.6);
     expect(f.screen.children[0]!.visible).toBe(true);
     f.run(TITLE_LIFE);

@@ -9,13 +9,13 @@ import type { SigKit } from "../signatures/kit";
 import type { RigSpec } from "../rigs/Rig";
 import { crownedSpec, crownLevel } from "../rigs/crowned";
 import { Piece, PiecePool, ShapeBank, q } from "../sovereigns/shapes";
-import { arms, ellipseLine, pane, paneGlint } from "../sovereigns/marks";
-import { brokenRing, crownGlyph, glow, lane, pipArc, shieldCracks, shieldDome, singularity, stormEye, timerArc } from "./marks";
+import { arms, ellipseLine } from "../sovereigns/marks";
+import { brokenRing, crownGlyph, glow, lane, mirror, pipArc, shieldCracks, shieldDome, singularity, stormEye, timerArc } from "./marks";
 import { BoltPool } from "../apex/lightning";
 import { shard, softCircle, spark } from "../textures";
 import { easeInCubic, easeOutBack, easeOutCubic } from "../anim/ease";
 import { lighten, mix } from "../colors";
-import { ABILITY_ACCENT, ARMY_INK, ARMY_SLATE, CROWN_GOLD, CROWN_LIGHT, LEGION_NAMED, MONARCH_TIERS, PATH_LOOK, ROMAN, SOVEREIGN_NAME, STAGGER_LOOK, type MonarchTier } from "./look";
+import { ABILITY_ACCENT, ARMY_INK, ARMY_SLATE, CROWN_GOLD, CROWN_LIGHT, LEGION_NAMED, MONARCH_TIERS, PATH_LOOK, ROMAN, STAGGER_LOOK, type MonarchTier } from "./look";
 
 /**
  * The Monarch update on the field, staged from the simulation's events and the state it exposes:
@@ -184,6 +184,7 @@ export class MonarchDirector {
   private titleTexts: Text[] = [];
   private titleT = -1;
   private legionTitle: Text | null = null;
+  private legionBand: Piece | null = null;
   private legionTitleT = -1;
   private shakeAt = -10;
   private blowAt = -10;
@@ -295,27 +296,23 @@ export class MonarchDirector {
     if (!this.title) {
       const c = new Container();
       const serif = serifFamily();
-      const eyebrow: TextStyleOptions = { fontFamily: serif, fontSize: 15, fill: CROWN_GOLD, letterSpacing: 5, dropShadow: { color: 0x000000, alpha: 0.6, blur: 2, distance: 1, angle: Math.PI / 2 } };
-      const big: TextStyleOptions = { fontFamily: serif, fontSize: 34, fill: CROWN_LIGHT, letterSpacing: 6, dropShadow: { color: 0x000000, alpha: 0.7, blur: 3, distance: 2, angle: Math.PI / 2 } };
-      const small: TextStyleOptions = { fontFamily: serif, fontSize: 13, fill: 0xd8d2c4, letterSpacing: 2, dropShadow: { color: 0x000000, alpha: 0.6, blur: 2, distance: 1, angle: Math.PI / 2 } };
+      const eyebrow: TextStyleOptions = { fontFamily: serif, fontSize: 15, fill: CROWN_GOLD, letterSpacing: 5, stroke: { color: 0x1c1408, width: 3 }, dropShadow: { color: 0x000000, alpha: 0.6, blur: 2, distance: 1, angle: Math.PI / 2 } };
+      const big: TextStyleOptions = { fontFamily: serif, fontSize: 34, fill: CROWN_LIGHT, letterSpacing: 6, stroke: { color: 0x1c1408, width: 4 }, dropShadow: { color: 0x000000, alpha: 0.7, blur: 3, distance: 2, angle: Math.PI / 2 } };
       const t0 = new Text({ text: "RECKONING", style: eyebrow });
       const t1 = new Text({ text: "I", style: big });
-      const t2 = new Text({ text: "", style: small });
-      for (const t of [t0, t1, t2]) {
+      for (const t of [t0, t1]) {
         t.anchor.set(0.5, 0.5);
         c.addChild(t);
       }
-      this.titleTexts = [t0, t1, t2];
+      this.titleTexts = [t0, t1];
       const rules = new Piece();
       c.addChild(rules.g);
       this.titleRules = rules;
       this.title = c;
       this.host.layers.screen.addChild(c);
     }
-    const [t0, t1, t2] = this.titleTexts as [Text, Text, Text];
+    const [, t1] = this.titleTexts as [Text, Text];
     t1.text = ROMAN[tier];
-    t2.text = SOVEREIGN_NAME[sov].toUpperCase();
-    t0.style.fill = CROWN_GOLD;
     const L = STAGGER_LOOK[sov];
     this.titleRules?.own("titleRules", titleRules, tier, L.main, 0, 0, 0, 0, 0);
     this.titleT = 0;
@@ -327,11 +324,11 @@ export class MonarchDirector {
   private layoutTitle(): void {
     if (!this.title) return;
     const { w, h } = this.host.screen();
-    const [t0, t1, t2] = this.titleTexts as [Text, Text, Text];
-    this.title.position.set(w / 2, h * 0.32);
-    t0.position.set(0, -26);
+    const [t0, t1] = this.titleTexts as [Text, Text];
+    // Under the Sovereign's name, which the HUD writes over the field at the boss's entrance.
+    this.title.position.set(w / 2, h * 0.24 + 78);
+    t0.position.set(0, -24);
     t1.position.set(0, 8);
-    t2.position.set(0, 42);
     this.titleRules?.at(0, 8);
   }
 
@@ -352,7 +349,7 @@ export class MonarchDirector {
     // Its guard shatters, in its own language.
     if (sov === "mirror_knight") {
       this.burst(cx, cy, shard(), [L.main, L.hot, CROWN_GOLD], 30, 120, 340, false, 420);
-      kit.ring(cx, cy, 8, 110 * u, 0.5, -1, L.hot, 3, { ground: false, squash: 1 });
+      kit.ring(cx, cy, 8, 70 * u, 0.4, -1, L.hot, 3, { ground: false, squash: 1 });
     } else if (sov === "storm_titan") {
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 + 0.3;
@@ -361,13 +358,12 @@ export class MonarchDirector {
       }
       this.burst(cx, cy, spark(), [L.main, L.hot], 26, 160, 420, true, 0);
     } else {
-      kit.ring(cx, cy, b.height * 0.9, 6, 0.32, L.ink, L.main, 4, { ground: false, squash: 1, inward: true });
-      kit.ring(cx, cy, 6, 130 * u, 0.55, L.ink, L.hot, 3, { ground: false, squash: 1, delay: 0.18 });
+      kit.ring(cx, cy, b.height * 0.5, 4, 0.28, L.ink, L.main, 3, { ground: false, squash: 1, inward: true });
+      kit.ring(cx, cy, 6, 70 * u, 0.4, -1, L.hot, 2, { ground: false, squash: 1, delay: 0.18 });
       this.burst(cx, cy, shard(), [0x1a1226, L.main, 0x07040c], 24, 100, 300, false, 300);
     }
     // The reward: a gold ring breaks out across the ground, one flash, one shake, the blow held.
-    kit.ring(b.x, b.y, 10, 170 * u, 0.6, ARMY_SLATE, CROWN_GOLD, 5);
-    kit.ring(b.x, b.y, 6, 110 * u, 0.45, -1, CROWN_LIGHT, 3, { delay: 0.06 });
+    kit.ring(b.x, b.y, 10, 130 * u, 0.55, ARMY_SLATE, CROWN_GOLD, 4);
     if (sig.flash(mix(CROWN_LIGHT, L.main, 0.3), 0.3, 0.22)) this.counters.flashes += 1;
     this.shakeOnce(0.45);
     kit.stop(0.08, "mon-stagger", 0.5);
@@ -440,7 +436,7 @@ export class MonarchDirector {
 
   /** Where the storm's eye hangs: high over the field, under the top of the frame. */
   private eyeY(): number {
-    return this.host.sig.proj.top() + 64 * this.host.sig.proj.unit();
+    return this.host.sig.proj.top() + 120 * this.host.sig.proj.unit();
   }
 
   /** A mirror around the warrior, slot `i` of `n` (base px), turning slowly. */
@@ -472,7 +468,7 @@ export class MonarchDirector {
     const tx = tb.x;
     const ty = tb.y - tb.chestY;
     const mx = this.mp.x;
-    const my = this.mp.y - this.b2.height * 0.5;
+    const my = this.mp.y - this.b2.height * 0.48;
     // The pale image's slash: a line of light from the glass to the foe, and its cut across it.
     kit.slash(mx, my, tx, ty, ARMY_INK, lighten(accent, 0.4), 2.2, 0.2);
     kit.cut(tx, ty, tb.height * 0.42, -2.4 + (index % 2) * 1.2, 1.6, ARMY_INK, CROWN_LIGHT, 3, 0.24, { squash: 0.8 });
@@ -685,9 +681,8 @@ export class MonarchDirector {
     // One shape that says "all at once": a crossed pair of long gold cuts and the ground breaking.
     kit.slash(tx - th * 0.7, cy - th * 0.45, tx + th * 0.7, cy + th * 0.45, ARMY_INK, anyGold ? CROWN_LIGHT : 0xeef2fa, 5, 0.4);
     kit.slash(tx + th * 0.7, cy - th * 0.45, tx - th * 0.7, cy + th * 0.45, ARMY_INK, anyGold ? CROWN_LIGHT : 0xeef2fa, 5, 0.4, 0.02);
-    kit.ring(tx, ty, 12, (150 + 20 * n) * u, 0.75, ARMY_SLATE, CROWN_GOLD, 6);
-    kit.ring(tx, ty, 8, (90 + 12 * n) * u, 0.5, -1, CROWN_LIGHT, 3, { delay: 0.05 });
-    kit.ring(tx, cy, 6, 70 * u, 0.4, -1, CROWN_LIGHT, 3, { ground: false, squash: 1 });
+    kit.ring(tx, ty, 12, (110 + 14 * n) * u, 0.7, ARMY_SLATE, CROWN_GOLD, 5);
+    kit.ring(tx, cy, 6, 60 * u, 0.35, -1, CROWN_LIGHT, 3, { ground: false, squash: 1 });
     this.burst(tx, cy, spark(), [CROWN_GOLD, CROWN_LIGHT, 0xdfe6f5], 16 + 4 * n, 160, 460, true, 0);
     // The one flash of the moment, a punch of the camera and the blow held.
     if (this.host.sig.flash(CROWN_LIGHT, 0.4, 0.28)) this.counters.flashes += 1;
@@ -702,6 +697,10 @@ export class MonarchDirector {
 
   private showLegionTitle(): void {
     if (!this.legionTitle) {
+      // A slate ribbon across the screen under the name: it reads through whatever the fight shows.
+      const band = new Piece();
+      this.host.layers.screen.addChild(band.g);
+      this.legionBand = band;
       const t = new Text({ text: "LEGION STRIKE", style: { fontFamily: serifFamily(), fontSize: 30, fill: CROWN_GOLD, letterSpacing: 6, stroke: { color: 0x1c1408, width: 4 }, dropShadow: { color: 0x000000, alpha: 0.7, blur: 3, distance: 2, angle: Math.PI / 2 } } });
       t.anchor.set(0.5);
       this.host.layers.screen.addChild(t);
@@ -852,7 +851,8 @@ export class MonarchDirector {
     this.updateStagger(dt, view);
     this.updateCasts(dt, view);
     this.updateHolds(dt);
-    this.updateLegions(dt);
+    // The Legion Strike plays in real time (the Fury's last beat slows the fight; the blink must not).
+    this.updateLegions(dt > 0 ? real : 0);
     this.updateProcs(dt);
     this.drawPath(dt, view);
     for (const [k, p] of this.pieces) {
@@ -900,14 +900,20 @@ export class MonarchDirector {
         this.legionTitleT += real;
         const t = this.legionTitleT;
         const { w, h } = this.host.screen();
-        this.legionTitle.position.set(w / 2, h * 0.27);
+        const y = h * 0.3;
+        this.legionTitle.position.set(w / 2, y);
         const k = t < 0.12 ? t / 0.12 : t > LEGION_TITLE_LIFE - 0.4 ? Math.max(0, (LEGION_TITLE_LIFE - t) / 0.4) : 1;
         this.legionTitle.alpha = k;
         this.legionTitle.visible = k > 0.01;
+        const open = this.reduced ? 1 : easeOutCubic(Math.min(1, t / 0.18));
+        this.legionBand?.own("legionBand", legionBand, q(w, 4), 0, 0, 0, 0, 0, 0).at(w / 2, y, open, 1, 0, k);
         const s = this.reduced ? 0.9 : 1 + 0.35 * (1 - easeOutBack(Math.min(1, t / 0.25)));
         this.legionTitle.scale.set(s);
         if (t >= LEGION_TITLE_LIFE) this.legionTitleT = -1;
-      } else this.legionTitle.visible = false;
+      } else {
+        this.legionTitle.visible = false;
+        this.legionBand?.hide();
+      }
     }
   }
 
@@ -985,19 +991,23 @@ export class MonarchDirector {
           const k = hallOn ? (c.step === "warn" ? easeOutBack(presence) : 1) : presence;
           if (k <= 0.01) break;
           if (!sig.body(sig.playerId(), this.b)) break;
-          const ph = q(this.b.height * 0.62, 2);
-          const pw = q(ph * 0.34, 1);
+          // Small mirrors floating at his chest (never mistaken for the Knight's own standing guard).
+          const ph = q(this.b.height * 0.36, 2);
+          const pw = q(ph * 0.42, 1);
+          const lift = this.b.height * 0.3;
+          const bob = Math.sin(c.age * 2.4) * 2;
           for (let i = 0; i < n; i++) {
             if (!this.mirrorAt(i, n, c.age, this.mp)) break;
             const x = this.mp.x;
-            const y = this.mp.y;
-            const a = (this.mp.behind ? 0.55 : 0.85) * Math.min(1, k);
+            const y = this.mp.y - lift + bob * (i % 2 === 0 ? 1 : -1);
+            const lit = this.flashMirror[i] ?? 0;
+            const a = (this.mp.behind ? 0.5 : 0.55) * Math.min(1, k) * (0.8 + 0.2 * lit);
             // Mirrors behind him sit on the ground layer (drawn under the figures), the rest over.
             const side = this.mp.behind ? 6 : 0;
             const p = this.piece(SLOT.hall + side + i, this.mp.behind, false);
-            p.shared(bank, "pane", pane, pw, ph, ARMY_INK, accent, CROWN_GOLD).at(x, y, 1, Math.min(1.05, k), 0, a);
-            const lit = this.flashMirror[i] ?? 0;
-            this.piece(SLOT.hall + 12 + side + i, this.mp.behind, true).shared(bank, "paneGlint", paneGlint, pw, ph, CROWN_LIGHT).at(x, y, 1, Math.min(1.05, k), 0, a * (0.6 + 0.4 * lit));
+            p.shared(bank, "mirror", mirror, pw, ph, ARMY_INK, accent, CROWN_GOLD).at(x, y, 1, Math.min(1.05, k), 0, a);
+            // A mirror that has just struck is lit.
+            if (lit > 0.02) this.piece(SLOT.hall + 12 + side + i, this.mp.behind, true).shared(bank, "glow", glow, q(pw * 0.8, 1), CROWN_LIGHT, 0.5).at(x, y - ph * 0.5, 1, 1.6, 0, lit);
           }
           break;
         }
@@ -1110,8 +1120,8 @@ export class MonarchDirector {
           const spec = this.specs.get(s.id);
           if (!spec || !sig.body(s.id, this.b2)) continue;
           this.counters.legionImages += 1;
-          const tint = s.gold ? 0xffe6a0 : 0xd6dceb;
-          this.kit.afterimage(`legion-${s.gold ? "g" : "s"}`, spec, s.x, s.y, this.b2.scale, s.facing, "attack", 2, tint, this.reduced ? 0.6 : 0.85, this.reduced ? 0.7 : 0.5);
+          const tint = s.gold ? 0xf2d48c : 0xc9d1e0;
+          this.kit.afterimage(`legion-${s.gold ? "g" : "s"}`, spec, s.x, s.y, this.b2.scale, s.facing, "attack", 2, tint, this.reduced ? 0.55 : 0.8, this.reduced ? 0.7 : 0.5);
           this.kit.ring(s.x, s.y, 4, 26 * sig.proj.unit(), 0.25, -1, s.gold ? CROWN_GOLD : 0xc8d0de, 2);
         }
       }
@@ -1323,6 +1333,7 @@ export class MonarchDirector {
     this.legionTitleT = -1;
     if (this.title) this.title.visible = false;
     if (this.legionTitle) this.legionTitle.visible = false;
+    this.legionBand?.hide();
     this.bolts.clear();
     for (const p of this.pieces.values()) this.pool.give(p);
     this.pieces.clear();
@@ -1337,6 +1348,8 @@ export class MonarchDirector {
     this.titleRules?.destroy();
     this.title?.destroy({ children: true });
     this.legionTitle?.destroy();
+    this.legionBand?.destroy();
+    this.legionBand = null;
     this.title = null;
     this.legionTitle = null;
   }
@@ -1353,12 +1366,23 @@ function titleRules(c: import("pixi.js").GraphicsContext, tier: number, accent: 
   c.moveTo(34, 0).lineTo(120, 0).stroke({ width: 1.2, color: CROWN_GOLD, alpha: 0.85 });
   for (let i = 0; i < 3; i++) {
     const x = -14 + i * 14;
-    const y = 58;
+    const y = 34;
     const lit = i < tier;
     c.poly([x, y - 5, x + 4, y, x, y + 5, x - 4, y]).fill({ color: lit ? CROWN_GOLD : 0x3a3a40, alpha: lit ? 1 : 0.8 });
   }
   c.circle(-124, 0, 2).fill({ color: accent, alpha: 1 });
   c.circle(124, 0, 2).fill({ color: accent, alpha: 1 });
+}
+
+/** The Legion Strike's ribbon (origin at its centre): slate, fading to nothing at both ends, gold rules. */
+function legionBand(c: import("pixi.js").GraphicsContext, w: number): void {
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    const a = 0.62 * Math.sin(((i + 0.5) / n) * Math.PI);
+    c.rect(-w / 2 + (w / n) * i, -21, w / n + 0.5, 42).fill({ color: 0x14161c, alpha: a });
+  }
+  c.moveTo(-w * 0.36, -21).lineTo(w * 0.36, -21).stroke({ width: 1, color: CROWN_GOLD, alpha: 0.7 });
+  c.moveTo(-w * 0.36, 21).lineTo(w * 0.36, 21).stroke({ width: 1, color: CROWN_GOLD, alpha: 0.7 });
 }
 
 function serifFamily(): string {

@@ -8,9 +8,10 @@ import { darken } from "../colors";
  * of light and gilded regalia, richer at each crown.
  *
  *  - Crown 1: a gilt crown on the head (a ring of light over the Crownless King's own broken one),
- *    a soft gold halo behind it, gilded pauldrons. Eyes and glow turn crown gold.
- *  - Crown 2: gold bracers and a gold sigil on the chest; the crown grows two points.
- *  - Crown 3: a gold mantle at the collar and two motes of light circling the crown; seven points.
+ *    a soft gold halo behind it, a crescent of gold along each shoulder. Eyes and glow turn gold.
+ *  - Crown 2: gilt plates on the shoulders, gold bands on the forearms, a sigil on the chest; the
+ *    crown grows two points.
+ *  - Crown 3: a mantle's gold collar and two motes of light circling the crown; seven points.
  *
  * Every piece is a shared part (drawn once per kind, like the rig's own body) hung on the rig's
  * bones, so it moves with the pose and costs no geometry per frame; only the halo's breath and the
@@ -77,29 +78,30 @@ export class CrownedForm {
     const haloHolder = new Container();
     haloHolder.label = NO_WHITE;
     this.halo = a.part((g) => {
-      g.ellipse(0, 0, headR * (1.9 + 0.15 * c), headR * (1.5 + 0.1 * c)).fill({ color: GOLD, alpha: 0.13 });
-      g.ellipse(0, 0, headR * (1.35 + 0.1 * c), headR * (1.1 + 0.08 * c)).fill({ color: LIGHT, alpha: 0.12 });
+      g.ellipse(0, 0, headR * (1.45 + 0.1 * c), headR * (1.2 + 0.08 * c)).fill({ color: GOLD, alpha: 0.1 });
+      g.ellipse(0, 0, headR * (1.05 + 0.06 * c), headR * (0.9 + 0.05 * c)).fill({ color: LIGHT, alpha: 0.1 });
     });
     this.halo.blendMode = "add";
     haloHolder.addChild(this.halo);
-    haloHolder.position.set(0, -headR * 0.6);
+    haloHolder.position.set(0, -headR * 0.7);
     a.head.addChildAt(haloHolder, 0);
 
     // The crown: gilt points on a band (3, 5, 7), or for a figure that wears its own, a ring of light over it.
     const crown = a.part((g) => {
-      const cy = -headR * (a.hasCrown ? 2.25 : 0.82);
       if (a.hasCrown) {
-        g.ellipse(0, cy, headR * 1.15, headR * 0.34).stroke({ width: 1.5 * u, color: LIGHT, alpha: 0.95 });
-        for (let i = 0; i < 3 + 2 * (c - 1); i++) {
-          const n = 3 + 2 * (c - 1);
+        const cy = -headR * 2.2;
+        const n = 3 + 2 * (c - 1);
+        g.ellipse(0, cy, headR * 0.95, headR * 0.28).stroke({ width: 1.3 * u, color: LIGHT, alpha: 0.95 });
+        for (let i = 0; i < n; i++) {
           const t = (i / (n - 1)) * Math.PI;
-          g.circle(Math.cos(t) * headR * 1.15, cy - Math.sin(t) * headR * 0.34, 1.1 * u).fill({ color: LIGHT, alpha: 1 });
+          g.circle(Math.cos(t) * headR * 0.95, cy - Math.sin(t) * headR * 0.28, 0.9 * u).fill({ color: LIGHT, alpha: 1 });
         }
         return;
       }
+      const cy = -headR * 0.78;
       const n = 3 + 2 * (c - 1);
-      const w = headR * (1.0 + 0.08 * c);
-      const tall = headR * (0.95 + 0.18 * c);
+      const w = headR * (0.72 + 0.05 * c);
+      const tall = headR * (0.62 + 0.12 * c);
       const pts: number[] = [-w, cy];
       for (let i = 0; i < n; i++) {
         const x0 = -w + ((2 * w) / n) * i;
@@ -107,54 +109,49 @@ export class CrownedForm {
         const mid = (x0 + x1) / 2;
         // The middle point is the tallest; the rest fall away toward the sides.
         const k = 1 - Math.abs(i - (n - 1) / 2) / Math.max(1, n / 2);
-        pts.push(mid, cy - tall * (0.55 + 0.45 * k), x1, cy - tall * 0.22);
+        pts.push(mid, cy - tall * (0.5 + 0.5 * k), x1, cy - tall * 0.2);
       }
       pts.push(w, cy);
-      g.poly(pts).fill({ color: GOLD_DEEP, alpha: 1 });
-      // Its lit face, a little inside the dark gilt (reads on slate and on a pale floor alike).
-      g.poly(pts.map((v, j) => (j % 2 === 0 ? v * 0.9 : cy + (v - cy) * 0.88))).fill({ color: GOLD, alpha: 1 });
-      g.rect(-w, cy - headR * 0.06, w * 2, headR * 0.3).fill({ color: GOLD_DEEP, alpha: 1 });
-      // Gems of light at the points' feet.
-      g.circle(0, cy + headR * 0.08, 1.1 * u).fill({ color: LIGHT, alpha: 1 });
+      // A dark gilt edge so it reads on slate and on a pale floor alike, the lit gold inside it.
+      g.poly(pts).stroke({ width: 1.6 * u, color: GOLD_DEEP, alpha: 1, join: "miter" });
+      g.poly(pts).fill({ color: GOLD, alpha: 1 });
+      g.rect(-w, cy - headR * 0.04, w * 2, headR * 0.2).fill({ color: GOLD_DEEP, alpha: 1 });
+      g.circle(0, cy + headR * 0.06, 0.9 * u).fill({ color: LIGHT, alpha: 1 });
       if (c >= 2) {
-        g.circle(-w * 0.55, cy + headR * 0.08, 0.9 * u).fill({ color: a.accent, alpha: 1 });
-        g.circle(w * 0.55, cy + headR * 0.08, 0.9 * u).fill({ color: a.accent, alpha: 1 });
+        g.circle(-w * 0.55, cy + headR * 0.06, 0.7 * u).fill({ color: a.accent, alpha: 1 });
+        g.circle(w * 0.55, cy + headR * 0.06, 0.7 * u).fill({ color: a.accent, alpha: 1 });
       }
     });
     a.head.addChild(crown);
 
-    // Gilded pauldrons on both shoulders.
-    const sx = torsoW * (a.bulky ? 0.6 : 0.5);
-    const sy = -torsoH * (a.bulky ? 0.92 : 0.95);
-    const pr = torsoW * (a.bulky ? 0.3 : 0.32);
+    // Gilt on the shoulders: a crescent of gold along each (plates from crown 2), the chest's sigil
+    // from crown 2, a mantle's collar at crown 3.
+    const sx = torsoW * (a.bulky ? 0.58 : 0.48);
+    const sy = -torsoH * (a.bulky ? 0.92 : 0.96);
+    const pr = torsoW * (a.bulky ? 0.26 : 0.27);
     const plates = a.part((g) => {
       for (const side of [-1, 1]) {
-        g.ellipse(side * sx, sy, pr * 1.08, pr * 0.72).fill({ color: darken(GOLD_DEEP, 0.2), alpha: 1 });
-        g.ellipse(side * sx, sy - pr * 0.08, pr * 0.92, pr * 0.56).fill({ color: GOLD, alpha: 1 });
-        g.ellipse(side * sx, sy - pr * 0.22, pr * 0.5, pr * 0.22).fill({ color: LIGHT, alpha: 0.85 });
+        if (c >= 2) g.ellipse(side * sx, sy, pr * 0.9, pr * 0.5).fill({ color: GOLD_DEEP, alpha: 0.95 });
+        g.arc(side * sx, sy + pr * 0.15, pr * 0.9, Math.PI * 1.1, Math.PI * 1.9).stroke({ width: 1.5 * u, color: GOLD, alpha: 1 });
       }
       if (c >= 2) {
-        // A sigil on the chest: a gold diamond with the shadow's accent at its heart.
-        const cy2 = -torsoH * 0.6;
-        const d = torsoW * 0.16;
+        const cy2 = -torsoH * 0.62;
+        const d = torsoW * 0.11;
         g.poly([0, cy2 - d * 1.4, d, cy2, 0, cy2 + d * 1.4, -d, cy2]).fill({ color: GOLD, alpha: 1 });
-        g.circle(0, cy2, d * 0.42).fill({ color: a.accent, alpha: 1 });
+        g.circle(0, cy2, d * 0.4).fill({ color: a.accent, alpha: 1 });
       }
       if (c >= 3) {
-        // The mantle: a gold collar across the shoulders.
-        g.poly([-sx * 1.05, sy + pr * 0.2, sx * 1.05, sy + pr * 0.2, sx * 0.55, sy + pr * 1.15, 0, sy + pr * 1.6, -sx * 0.55, sy + pr * 1.15]).fill({ color: GOLD_DEEP, alpha: 0.95 });
-        g.poly([-sx * 0.9, sy + pr * 0.3, sx * 0.9, sy + pr * 0.3, sx * 0.45, sy + pr * 1.0, 0, sy + pr * 1.35, -sx * 0.45, sy + pr * 1.0]).fill({ color: GOLD, alpha: 0.95 });
+        g.moveTo(-sx * 0.85, sy + pr * 0.2).lineTo(0, sy + pr * 1.4).lineTo(sx * 0.85, sy + pr * 0.2).stroke({ width: 1.6 * u, color: GOLD, alpha: 0.95 });
       }
     });
     a.torso.addChild(plates);
 
     if (c >= 2) {
-      // Gold bracers on both forearms.
-      const bw = (a.bulky ? 6 : 4.2) * u;
+      // Gold bands on both forearms.
+      const bw = (a.bulky ? 5 : 3.6) * u;
       const bracer = () =>
         a.part((g) => {
-          g.roundRect(-bw, a.lowerArm * 0.35, bw * 2, a.lowerArm * 0.34, bw * 0.4).fill({ color: GOLD_DEEP, alpha: 1 });
-          g.rect(-bw * 0.8, a.lowerArm * 0.42, bw * 1.6, a.lowerArm * 0.08).fill({ color: LIGHT, alpha: 0.9 });
+          g.rect(-bw, a.lowerArm * 0.42, bw * 2, a.lowerArm * 0.12).fill({ color: GOLD, alpha: 1 });
         });
       a.armL.lower.addChild(bracer());
       a.armR.lower.addChild(bracer());
@@ -165,14 +162,14 @@ export class CrownedForm {
       holder.label = NO_WHITE;
       for (let i = 0; i < 2; i++) {
         const m = a.part((g) => {
-          g.circle(0, 0, 2.6 * u).fill({ color: GOLD, alpha: 0.35 });
-          g.circle(0, 0, 1.2 * u).fill({ color: LIGHT, alpha: 1 });
+          g.circle(0, 0, 2 * u).fill({ color: GOLD, alpha: 0.35 });
+          g.circle(0, 0, 0.9 * u).fill({ color: LIGHT, alpha: 1 });
         });
         m.blendMode = "add";
         holder.addChild(m);
         this.motes.push(m);
       }
-      holder.position.set(0, -headR * 1.6);
+      holder.position.set(0, -headR * 1.5);
       a.head.addChild(holder);
       this.moteHolder = holder;
     }

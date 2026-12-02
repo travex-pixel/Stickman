@@ -118,3 +118,11 @@ export function pipArc(c: GraphicsContext, n: number, on: number, r: number, siz
     c.poly([x, y - s, x + s * 0.7, y, x, y + s, x - s * 0.7, y]).fill({ color: i < on ? lit : dim, alpha: i < on ? 1 : 0.55 });
   }
 }
+
+/** A mirror of the Hall (origin at its foot): clear glass in a thin gilt frame, an ink line under it. */
+export function mirror(c: GraphicsContext, pw: number, ph: number, ink: number, glass: number, frame: number): void {
+  c.roundRect(-pw / 2, -ph, pw, ph, pw * 0.45).stroke({ width: 3.2, color: ink, alpha: 0.45 });
+  c.roundRect(-pw / 2, -ph, pw, ph, pw * 0.45).fill({ color: glass, alpha: 0.12 });
+  c.roundRect(-pw / 2, -ph, pw, ph, pw * 0.45).stroke({ width: 1.4, color: frame, alpha: 0.95 });
+  c.moveTo(-pw * 0.22, -ph * 0.72).lineTo(-pw * 0.02, -ph * 0.86).stroke({ width: 1.2, color: 0xffffff, alpha: 0.7 });
+}
