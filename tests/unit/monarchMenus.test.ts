@@ -109,7 +109,7 @@ describe("the Reckoning card", () => {
     bind(p, "mirror_knight");
     p.modes.reckoning.mirror_knight.cleared = 1;
     const base = { sovereign: "mirror_knight" as const, seconds: 70, best: 70, newBest: true, crowns: 6, keySpent: false };
-    expect(againButton(p, { ...base, tier: 1, won: true, unlocked: 2 })).toEqual({ tier: 2, enabled: true, label: "Next: Reckoning II" });
+    expect(againButton(p, { ...base, tier: 1, won: true, unlocked: 2 })).toEqual({ tier: 2, enabled: true, label: "Next: Reckoning II", short: "Next: tier II" });
     expect(againButton(p, { ...base, tier: 2, won: false, crowns: 0, unlocked: null })).toEqual({ tier: 2, enabled: true, label: "Again · free" });
     p.modes.keys.reckoning = 2;
     expect(againButton(p, { ...base, tier: 1, won: true, keySpent: true, unlocked: null })).toEqual({ tier: 1, enabled: true, label: "Again · 2 keys" });

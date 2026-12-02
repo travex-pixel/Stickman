@@ -89,7 +89,7 @@ export function ModeResultSheet({ modal, open }: { modal: Extract<Modal, { kind:
 function ReckoningActions({ rk }: { rk: ReckoningResult }) {
   const c = useController();
   const profile = useProfileRef();
-  const { tier, enabled, label } = againButton(profile, rk);
+  const { tier, enabled, label, short } = againButton(profile, rk);
   const back = () => {
     c.returnToCampaign();
     c.openReckonings();
@@ -104,7 +104,16 @@ function ReckoningActions({ rk }: { rk: ReckoningResult }) {
         <Icon name="menu" size={18} />
       </Button>
       <Button variant="primary" className="flex-1 min-w-0" disabled={!enabled} onClick={() => c.startReckoning(rk.sovereign, tier)} data-testid="mode-again" data-tier={tier}>
-        <span className="truncate">{label}</span>
+        <span className="truncate">
+          {short ? (
+            <>
+              <span className="max-[359px]:hidden">{label}</span>
+              <span className="min-[360px]:hidden">{short}</span>
+            </>
+          ) : (
+            label
+          )}
+        </span>
       </Button>
     </div>
   );

@@ -70,11 +70,12 @@ export function fightButton(p: Profile, sov: SovereignId, tier: ReckoningTier, h
  * The result card's way on: the next tier when this win opened one, else the same tier again (free
  * until cleared, then a key). Its label, and whether the rule allows it now.
  */
-export function againButton(p: Profile, rk: ReckoningResult): { tier: ReckoningTier; enabled: boolean; label: string } {
+export function againButton(p: Profile, rk: ReckoningResult): { tier: ReckoningTier; enabled: boolean; label: string; short?: string } {
   const tier: ReckoningTier = rk.won && rk.unlocked ? rk.unlocked : rk.tier;
   const can = canStartReckoning(p, rk.sovereign, tier);
   if (!can.ok) return { tier, enabled: false, label: can.reason };
-  if (tier !== rk.tier) return { tier, enabled: true, label: `Next: ${RECKONING_TIER_DEFS[tier].name}` };
+  // `short`: the words for a phone under 360px wide.
+  if (tier !== rk.tier) return { tier, enabled: true, label: `Next: ${RECKONING_TIER_DEFS[tier].name}`, short: `Next: tier ${ROMAN[tier]}` };
   const first = tier > p.modes.reckoning[rk.sovereign].cleared;
   const keys = p.modes.keys.reckoning;
   return { tier, enabled: true, label: `Again${first ? " · free" : ` · ${keys} key${keys === 1 ? "" : "s"}`}` };
