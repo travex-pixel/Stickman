@@ -27,10 +27,14 @@ import { ABILITY_RANK_MAX, RANK_COOLDOWN_STEP, RANK_NUMERALS, RANK_POWER_STEP, a
 import { ABILITY_ICON } from "@/components/ui/abilityIcons";
 import { slotForm } from "@/game/progression/techniques";
 import { usePanelDetent, useRaisePanel } from "@/hooks/usePanelDetent";
-import { signaturesVisible } from "@/game/progression/signatures";
+import { bestEverStage, signaturesVisible } from "@/game/progression/signatures";
 import { SignaturesView } from "./SignaturesView";
 import { signatureNews } from "@/components/signatures/news";
 import { useCompactFit } from "@/hooks/useCompactFit";
+import { AWAKENING_MAX, AWAKENING_UNLOCK_STAGE } from "@/game/data/monarch";
+import { awakeningDef, awakeningRank, canAwaken } from "@/game/progression/monarch";
+import { awakeningLine } from "@/components/monarch/rules";
+import { RankPips } from "@/components/monarch/parts";
 
 const BRANCHES: SkillBranch[] = ["power", "soul", "command"];
 const NUMERALS = ["I", "II", "III", "IV", "V"];
@@ -170,7 +174,10 @@ function SealsView({ branch, short }: { branch: SkillBranch; short: boolean }) {
   const hit = Math.max(44, disc);
   // The detail is stacked (title, description, a full-width Learn) where it fits, and one row with a
   // small Learn where it does not (measured: at 360x800 the stacked form pushed Learn off the panel).
-  const cardBelow = short && pathWaiting && selectedId === null;
+  // Once the path is chosen, its place is the awakening card's.
+  const awakening = !!path && !pathWaiting;
+  const card = pathWaiting ? <WeaponPathCard short={short} /> : awakening ? <AwakeningCard short={short} /> : null;
+  const cardBelow = short && !!card && selectedId === null;
   const [detail, tight] = useCompactFit<HTMLDivElement>(`${selected.id}:${owned}:${cardBelow}`);
   const compact = short || tight;
   const summary = branchSummary(profile, branch);
@@ -180,8 +187,8 @@ function SealsView({ branch, short }: { branch: SkillBranch; short: boolean }) {
     <>
       {/* An unchosen weapon path takes this line until it is chosen: the one choice not to miss.
           (On a short phone there is no room above the seals: it takes the detail's place below.) */}
-      {pathWaiting && !short ? (
-        <WeaponPathCard short={short} />
+      {card && !short ? (
+        card
       ) : (
       /* What the branch is for, and what it gives now, in plain numbers. */
       <div className="mt-1 shrink-0 min-w-0" data-testid="branch-summary">
@@ -242,9 +249,7 @@ function SealsView({ branch, short }: { branch: SkillBranch; short: boolean }) {
         })}
       </div>
       {cardBelow ? (
-        <div className="mt-2 flex flex-1 min-h-0 items-end">
-          <WeaponPathCard short={short} />
-        </div>
+        <div className="mt-2 flex flex-1 min-h-0 items-end">{card}</div>
       ) : (
       <div ref={detail} className={cn("flex flex-1 min-h-0", compact ? "mt-2 items-end gap-3" : "mt-3 flex-col")} data-testid="skill-detail" data-compact={compact || undefined}>
         <div className="flex flex-col min-w-0 flex-1">
@@ -307,6 +312,45 @@ function WeaponPathCard({ short }: { short: boolean }) {
         <span className="t-label text-gold truncate">Choose your weapon path</span>
         {!short && <span className="t-caption text-t2 truncate">{WEAPON_PATHS.map((w) => w.name).join(" · ")}. Once, for good.</span>}
       </span>
+      <Icon name="chevron" size={16} className="shrink-0 text-t2" />
+    </button>
+  );
+}
+
+/**
+ * The chosen path's awakening, in the weapon-path card's place: the awakened name, its rank in pips,
+ * and what the next rank costs (or what opens it). The card it opens has the rule's words now and
+ * next, the pairing, and the hold to awaken.
+ */
+function AwakeningCard({ short }: { short: boolean }) {
+  const c = useController();
+  const profile = useProfileRef();
+  const def = awakeningDef(profile);
+  const path = weaponPathDef(profile.player.weaponPath);
+  if (!def || !path) return null;
+  const rank = awakeningRank(profile);
+  const can = canAwaken(profile);
+  const locked = bestEverStage(profile) < AWAKENING_UNLOCK_STAGE;
+  const line = awakeningLine(profile);
+  return (
+    <button
+      className={cn("press relative mt-1 flex min-h-11 w-full shrink-0 items-center gap-3 rounded-[14px] px-3 py-1.5 text-left", locked ? "bg-bg-2" : "bg-[var(--tint-gold)]")}
+      onClick={() => c.openAwakening()}
+      data-testid="awakening-card-button"
+      data-rank={rank}
+      data-ready={can.ok || undefined}
+      aria-label={`${def.name}, rank ${rank} of ${AWAKENING_MAX}: ${line}`}
+    >
+      <span className={cn("pointer-events-none absolute inset-0 rounded-[14px]", locked ? "shadow-[inset_0_0_0_1px_var(--line-2)]" : "shadow-[inset_0_0_0_1px_rgba(218,184,108,0.42)]")} aria-hidden="true" />
+      <Icon name="sword" size={18} className="shrink-0" style={{ color: locked ? undefined : path.color }} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className={cn("t-label truncate", locked ? "text-t2" : "text-gold")}>{def.name}</span>
+          <RankPips rank={rank} max={AWAKENING_MAX} color={path.color} className="shrink-0" testId="awakening-card-pips" />
+        </span>
+        {!short && <span className={cn("t-caption truncate", can.ok ? "text-gold" : "text-t2")}>{line}</span>}
+      </span>
+      {can.ok && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-gold" aria-hidden="true" />}
       <Icon name="chevron" size={16} className="shrink-0 text-t2" />
     </button>
   );
