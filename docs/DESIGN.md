@@ -1947,16 +1947,18 @@ over the warrior, and stand at most 7% taller (a test holds it under 10%).
   rings, one flash, a stop, a camera punch, "WARDEN'S VIGIL" the first time.
 
 **The Legion Strike,** the biggest single moment. As the Fury's final cut lands every deployed shadow
-blinks to the target: a streak of light from where it stood (gold for a crowned one), its own body gone
-from there for the moment, and an image of it in its own figure at a place round the target
-(alternating sides, the crowned nearest, gold for a crowned one, pale slate for the rest). 0.1 s later
-they cut together: a star of cuts across the target, one per shadow, two long crossed gold cuts, the
-ground breaking in a gold ring, sparks; one budgeted flash (0.4), a camera punch, one shake, a stop.
-The first three times in a session its name stands across the screen, "LEGION STRIKE" in gold over a
-slate ribbon that reads through whatever the fight shows. It plays in real time (the Fury's last beat
-slows the fight; the blink must not). With one shadow it is one image and one cut inside the same
-crossed cuts and ring; with six, six. The lower tiers draw three images at performance (the crowned
-always); reduced effects draws them all, with no flash, punch, shake, stop or streaks, the cuts slower.
+blinks to the target: a streak of light from where it stood (gold for a crowned one), and its own
+figure is drawn at a place round the target (alternating sides, the crowned nearest), lit white as it
+arrives, a crowned one washed gold, for 0.43 s, then back (the bodies themselves, moved: no second
+figure is made or drawn; the simulation's shadows never move). 0.1 s after the blink they cut
+together: a star of crescents across the target, one per shadow (gold for a crowned one), two long
+crossed cuts, the ground breaking in a gold ring, sparks; one budgeted flash (0.4), a camera punch,
+one shake, a stop. The first three times in a session its name stands across the screen, "LEGION
+STRIKE" in gold over a slate ribbon that reads through whatever the fight shows. It plays in real time
+(the Fury's last beat slows the fight; the blink must not). With one shadow it is one figure and one
+crescent inside the same crossed cuts and ring; with six, six. At performance three shadows move (the
+crowned always), the rest blink where they stand; reduced effects moves them all, with no flash,
+punch, shake, stop or streaks, the cuts slower.
 
 **Path Awakening.**
 - *Colour:* from rank 1 every blow the warrior lands takes the path's colour: his trail and his arc's
@@ -1993,7 +1995,7 @@ mirror blow, a volley, the procs) are in `FREQUENT_SFX` and their own budgets (`
 2 in 600 ms; 2 and 1 in 700 ms under reduced effects); the stagger, the Vigil and the Legion Strike are
 always heard. Renders: `scratchpad/monarch/fx/sounds/*.wav`.
 
-**Quality and reduced effects.** `MONARCH_TIERS` sets the counts per tier (Legion images 6/6/3,
+**Quality and reduced effects.** `MONARCH_TIERS` sets the counts per tier (shadows the Legion Strike moves 6/6/3,
 mirrors 5/4/3, crown sigils 8/6/4, stacked foes 10/8/5, eye arms 2/1/1, how often a mirror's image and
 a blow's mark may come); particles follow the signature profile, and the frame governor steps all of
 it down with the signature skills (it draws through their kit). Every full-screen light goes through
@@ -2003,9 +2005,63 @@ punches, the reel and the leaning bodies.
 
 **Cost.** Shapes are built once per size and colour and moved (`sovereigns/shapes.ts`'s bank and
 pieces); a test builds a Hall, a stagger and a singularity twice and counts no geometry the second time.
-MEASURED
+What it does not draw is hidden, not left transparent in the batch (a test). Frequent marks (a mirror's
+slash, a blow's fork or crescent, the Legion's cuts) are shared shapes on a ring of fourteen pieces,
+because the kit's cuts are painted again every frame while any lives and a blow every tenth of a
+second kept it painting always. What stands or comes often is in normal blend (added light between
+normal shapes breaks the batch). The Legion Strike moves the shadows' own figures: an image of each
+was a whole figure to make and draw.
 
-**Evidence** (`scratchpad/monarch/fx/`): SHEETS
+Measured by the interleaved replay (`scratchpad/sov/perf/METHOD.txt`; tool and results in
+`scratchpad/monarch/fx/perf/`): the owner's save with five crowned shadows (the Knight 3, the Titan 2,
+the Queen, the King and the Warden 1) and Stormblade at rank 5, two to four browsers on the same build
+replaying the same fight frame for frame, the Monarch renderer on in one and off in the other (its
+events withheld, nothing dressed or coloured: the simulation is the same), and in the attribution run
+the crowned forms alone and the staging alone. Simulate plus render per frame, 300 frames to settle
+and 1,200 to 1,500 measured:
+
+| Fight | Build | p50 | mean | p95 |
+| --- | --- | --- | --- | --- |
+| Farming 84, full | first | +22% | +28% | +27% |
+| Farming 84, full | final, run 1 | +13% | +18% | +18% |
+| Farming 84, full | final, run 2 | +8.7% | +5.6% | +30% |
+| (crowned forms alone) | final, run 2 | 0% | 0% | +7% |
+| (staging alone) | final, run 2 | +3% | 0% | +15% |
+| Farming 84, performance | one step before final | +7% | +12% | +22% |
+| Gate 87, full | final | +22% | +24% | +28% |
+
+The paired per-frame difference outside any cast is within the noise floor (-0.3 to +0.3 ms); during
+the crowned casts (the three Sovereigns cast together five seconds in, and every 18 to 22 s) it is
+0.2 to 0.9 ms, and around a Legion Strike more. Frames within half a second of a Legion Strike at
+gate 87: p95 +34% over the same frames without it (+117% in the first build, which made an image of
+every shadow). The two final runs of the same build differ by 12 points of mean (each run's fight is
+different: the controller seeds its own dice from the wall clock), so the target of about +5% over
+the same farming is met in one and not the other; the gate, where the Fury and its Legion Strike come
+13 to 14 times a minute, costs about a quarter more. Software WebGL on a loaded 4-core machine draws
+by the pixel; on a phone's GPU what remains (a few hundred more vertices, the Legion's flash and
+rings) should weigh less, but that is not measured here.
+
+**Evidence** (`scratchpad/monarch/fx/`; real fights on the owner's save at 412x915, crowned shadows and
+each path put on it through the save, the loop stepped and screenshots taken round each moment:
+`tools/capmon.mjs`, `tools/runs.sh`): `sheets/` holds the stagger in each language
+(`stagger-glass-knight`, `stagger-storm-titan`, `stagger-void-queen`) and the title
+(`reckoning-title`), each crowned ability (`crown-*`; the Vigil staged from its own event on a live
+fight, since the owner's warrior is never felled while farming), the Legion Strike with one shadow and
+with six (`legion-1-shadow`, `legion-6-shadows`, `legion-6-reckoning-queen`), each path's colour and
+procs (`path-stormblade-thunderhead`, `path-infernal-sunfire`, `path-voidfang-event-horizon-gate` and
+`-farm`), the crowned forms at crowns 0 to 3 (`crowned-forms`), reduced effects (`reduced-effects`)
+and one sheet at 320x568 (`small-320x568`). The sounds are in `sounds/*.wav`, the measurements in
+`perf/` (`summary.json`). Some sheets were taken a step before the final build (the Legion Strike's
+images, the crowned form's halo); the Legion, path, reduced, 320 and forms sheets are the final
+build's.
+
+**Events that were awkward to stage.** `reckoning_start` comes before the boss exists (its title
+waits for `boss_intro`, or 1.6 s). A Hall of Blades strike per mirror blow names only the foe, not
+which mirror (the director picks one by its index). The Eye of the Storm's strikes carry the first
+target's place, not the eye's (the eye keeps the warning's). Standing rules send only a strike (their
+moment is that strike and its outro). The Legion Strike comes in the Fury's last, slowed beat (it plays
+in real time). `path_proc` for Event Horizon arrives with the singularity already in `awaken.holes`,
+which the director draws from; the King's second lane names its middle and half width only.
 
 ## Testing
 
