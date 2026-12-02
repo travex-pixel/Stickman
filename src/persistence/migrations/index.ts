@@ -141,6 +141,14 @@ export const MIGRATIONS: Migration[] = [
     to: 15,
     migrate: (raw) => ({ ...raw, version: 15 }),
   },
+  {
+    // The Monarch update: Crowns, crowns on legendary shadows, Path Awakening, Reckonings and their
+    // daily keys, seen tips, and three settings (damage numbers, auto-bind, frame rate). Saves before
+    // it have none of them: the sanitiser fills each with its default.
+    from: 15,
+    to: 16,
+    migrate: (raw) => ({ ...raw, version: 16 }),
+  },
 ];
 
 export function runMigrations(raw: Record<string, unknown>, targetVersion: number): { raw: Record<string, unknown>; migrated: boolean } {

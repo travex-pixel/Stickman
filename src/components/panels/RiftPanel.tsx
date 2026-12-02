@@ -17,7 +17,7 @@ import { cn } from "@/lib/cn";
 import { useShortScreen } from "@/hooks/useShortScreen";
 import { claimableObjectives } from "@/game/progression/objectives";
 
-const MODE_ICON: Record<Exclude<ModeId, "campaign">, IconName> = { boss: "skull", hunt: "skull", vault: "coin", rift: "summons", crypt: "relic", endless: "level", trial: "star", tyrant: "skull" };
+const MODE_ICON: Record<Exclude<ModeId, "campaign">, IconName> = { boss: "skull", hunt: "skull", vault: "coin", rift: "summons", crypt: "relic", endless: "level", trial: "star", tyrant: "skull", reckoning: "sigil" };
 type ListedMode = Exclude<ModeId, "campaign" | "boss">;
 const MODES_ORDER: ListedMode[] = ["tyrant", "trial", "hunt", "vault", "rift", "crypt", "endless"];
 const BOSS_MODES: ListedMode[] = ["tyrant", "trial", "hunt"];

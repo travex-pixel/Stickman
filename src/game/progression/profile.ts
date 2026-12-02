@@ -2,6 +2,7 @@ import type { AbilityId, EquipSlot, Rarity, StatKey, SummonCommand, UpgradeableS
 import type { GearEffectId } from "../data/gearEffects";
 import { noApex, type ApexRanks } from "../data/apex";
 import { emptySignatureState, type SignatureState, type VisualQuality } from "../data/signatures";
+import { emptyAwakeningState, emptyReckoningState, type AwakeningState, type DamageNumbersMode, type ReckoningState } from "../data/monarch";
 
 export interface EquipmentItem {
   uid: string;
@@ -33,6 +34,8 @@ export interface SummonInstance {
   stars: number;
   deployed: boolean;
   recruitedAt: number;
+  /** Crown 0-3 (data/monarch.ts); absent = 0. Only a legendary that can be crowned ever has more. */
+  crown?: number;
 }
 
 export interface QuestProgress {
@@ -77,6 +80,10 @@ export interface Profile {
     apex: ApexRanks;
     /** Signature skills found, equipped, ranked, evolved and mastered (see data/signatures.ts). */
     signatures: SignatureState;
+    /** Crowns, earned in Reckonings and spent crowning legendary shadows (data/monarch.ts). */
+    crowns: number;
+    /** Path Awakening ranks bought with Rift Cores, per weapon path (data/monarch.ts). */
+    awakening: AwakeningState;
   };
   equipment: {
     equipped: Partial<Record<EquipSlot, string>>;
@@ -130,15 +137,18 @@ export interface Profile {
   modes: {
     /** Local calendar day (YYYY-MM-DD) the keys were last refilled. */
     keyDay: string;
-    keys: { vault: number; rift: number; crypt: number; hunt: number; tyrant: number };
+    keys: { vault: number; rift: number; crypt: number; hunt: number; tyrant: number; reckoning: number };
     endlessBest: number;
     vaultBest: number;
+    /** Reckonings: per Sovereign, the highest tier cleared and each tier's best time. */
+    reckoning: ReckoningState;
   };
-  tutorial: { completed: string[]; finished: boolean };
-  settings: { music: number; sfx: number; reducedEffects: boolean; diagnostics: boolean; battleSpeed: 1 | 2; autoAdvance: boolean; /** Short reveals: every BIND plays its short form (the very first excepted). */ quickReveals: boolean; /** Keep the screen awake while the game is on screen. */ keepAwake: boolean; /** How much spectacle the renderer draws (never changes the fight). */ visualQuality: VisualQuality };
+  /** `tipsSeen`: how many times each repeatable tip has shown (a tip stops at TIP_SEEN_LIMIT). */
+  tutorial: { completed: string[]; finished: boolean; tipsSeen: Record<string, number> };
+  settings: { music: number; sfx: number; reducedEffects: boolean; diagnostics: boolean; battleSpeed: 1 | 2; autoAdvance: boolean; /** Short reveals: every BIND plays its short form (the very first excepted). */ quickReveals: boolean; /** Keep the screen awake while the game is on screen. */ keepAwake: boolean; /** How much spectacle the renderer draws (never changes the fight). */ visualQuality: VisualQuality; /** Which damage numbers show. */ damageNumbers: DamageNumbersMode; /** Bind ordinary essences on their own (a Sovereign's first BIND keeps its scene). */ autoBind: boolean; /** Show frames per second and the drawing quality in use. */ showFps: boolean };
 }
 
-export const PROFILE_VERSION = 15;
+export const PROFILE_VERSION = 16;
 
 export function createDefaultProfile(now = Date.now()): Profile {
   return {
@@ -163,6 +173,8 @@ export function createDefaultProfile(now = Date.now()): Profile {
       artForms: {},
       apex: noApex(),
       signatures: emptySignatureState(),
+      crowns: 0,
+      awakening: emptyAwakeningState(),
     },
     equipment: { equipped: {}, inventory: [] },
     skills: { unlocked: [] },
@@ -188,8 +200,8 @@ export function createDefaultProfile(now = Date.now()): Profile {
     objectives: { day: "", week: "", daily: [], weekly: [], dailyBonusDay: "" },
     ascension: { count: 0, aether: 0, bestEver: 0, spent: 0, nodes: {} },
     tyrant: { week: "", best: 0, claimed: 0, allTimeBest: 0 },
-    modes: { keyDay: "", keys: { vault: 3, rift: 3, crypt: 3, hunt: 3, tyrant: 2 }, endlessBest: 0, vaultBest: 0 },
-    tutorial: { completed: [], finished: false },
-    settings: { music: 0.6, sfx: 0.8, reducedEffects: false, diagnostics: false, battleSpeed: 1, autoAdvance: true, quickReveals: false, keepAwake: true, visualQuality: "full" },
+    modes: { keyDay: "", keys: { vault: 3, rift: 3, crypt: 3, hunt: 3, tyrant: 2, reckoning: 3 }, endlessBest: 0, vaultBest: 0, reckoning: emptyReckoningState() },
+    tutorial: { completed: [], finished: false, tipsSeen: {} },
+    settings: { music: 0.6, sfx: 0.8, reducedEffects: false, diagnostics: false, battleSpeed: 1, autoAdvance: true, quickReveals: false, keepAwake: true, visualQuality: "full", damageNumbers: "all", autoBind: false, showFps: false },
   };
 }

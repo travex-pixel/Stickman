@@ -1,12 +1,12 @@
 import type { WaveDef } from "./regions";
 import { EQUIP_SLOTS, type EquipSlot } from "./ids";
 
-export type ModeId = "campaign" | "boss" | "hunt" | "vault" | "rift" | "crypt" | "endless" | "trial" | "tyrant";
+export type ModeId = "campaign" | "boss" | "hunt" | "vault" | "rift" | "crypt" | "endless" | "trial" | "tyrant" | "reckoning";
 /** Modes that spend a daily key. */
-export type KeyedMode = "vault" | "rift" | "crypt" | "hunt" | "tyrant";
-export const KEYED_MODES: KeyedMode[] = ["vault", "rift", "crypt", "hunt", "tyrant"];
+export type KeyedMode = "vault" | "rift" | "crypt" | "hunt" | "tyrant" | "reckoning";
+export const KEYED_MODES: KeyedMode[] = ["vault", "rift", "crypt", "hunt", "tyrant", "reckoning"];
 export function isKeyedMode(m: ModeId): m is KeyedMode {
-  return m === "vault" || m === "rift" || m === "crypt" || m === "hunt" || m === "tyrant";
+  return m === "vault" || m === "rift" || m === "crypt" || m === "hunt" || m === "tyrant" || m === "reckoning";
 }
 
 export interface ModeDef {
@@ -37,6 +37,9 @@ export const MODES: Record<ModeId, ModeDef> = {
   endless: { id: "endless", name: "Endless Ascent", tagline: "How far can your army climb?", unlockAfterStage: 5, waves: Infinity, boss: false },
   // The weekly boss: one minute, a boss that rises again every time it breaks, seven tiers a week.
   tyrant: { id: "tyrant", name: "Rift Tyrant", tagline: "One minute against this week's Tyrant. Each time it breaks, it rises again.", unlockAfterStage: 9, dailyKeys: 2, duration: 60, waves: 0, boss: true },
+  // A bound Sovereign's rematch at the warrior's own might (data/monarch.ts): pays Crowns. A first
+  // clear of a tier spends no key. Not started by anything yet (the simulation wires it).
+  reckoning: { id: "reckoning", name: "Reckoning", tagline: "Face a Sovereign you have bound, at your own might. Answer its mechanics to break it.", unlockAfterStage: 66, dailyKeys: 3, waves: 0, boss: true },
   trial: { id: "trial", name: "Rank Trial", tagline: "Prove yourself against an empowered Warden.", unlockAfterStage: 0, waves: 1, boss: true },
 };
 

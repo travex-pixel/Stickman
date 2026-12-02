@@ -3,6 +3,7 @@ import type { AbilityId, Element } from "../data/ids";
 import type { EntityKind, Faction } from "../entities/types";
 import type { EvolutionId, MasteryTier, SignatureBeat, SignatureId, SignatureStatus, SynergyId } from "../data/signatures";
 import type { MechanicStep, SovereignMechanic } from "../data/sovereigns";
+import type { AwakenablePath, AwakeningRuleId, CrownAbilityId, ReckoningTier } from "../data/monarch";
 
 export type GameEvent =
   | { type: "spawn"; id: number; kind: EntityKind; defId: string; pos: Vec2 }
@@ -115,7 +116,37 @@ export type GameEvent =
    * `countered`: on an `end`, the mechanic was answered (the mirror shattered by a dash through it,
    * a rod struck down before it charged, the court cut down, the images all shattered).
    */
-  | { type: "boss_mechanic"; id: number; defId: string; mech: SovereignMechanic; step: MechanicStep; index: number; pos: Vec2; to: Vec2; radius: number; duration: number; targetIds: number[]; countered?: boolean };
+  | { type: "boss_mechanic"; id: number; defId: string; mech: SovereignMechanic; step: MechanicStep; index: number; pos: Vec2; to: Vec2; radius: number; duration: number; targetIds: number[]; countered?: boolean }
+  /**
+   * The Monarch update (data/monarch.ts). None of these is ever sent to a player with nothing crowned,
+   * no path awakened and no Reckoning under way.
+   *
+   * reckoning_start: a Reckoning begins against `defId` at `tier` (the boss's own boss_intro follows).
+   * boss_stagger: a Sovereign in a Reckoning was answered (`mech` names the mechanic) and stands open
+   * for `duration` seconds, taking RECKONING_STAGGER_MULT times the damage.
+   * reckoning_end: it ended; `won`, its time in seconds, and the Crowns paid (0 on a loss).
+   */
+  | { type: "reckoning_start"; defId: string; tier: ReckoningTier }
+  | { type: "boss_stagger"; id: number; defId: string; mech: SovereignMechanic; duration: number; pos: Vec2 }
+  | { type: "reckoning_end"; defId: string; tier: ReckoningTier; won: boolean; seconds: number; crowns: number }
+  /**
+   * A crowned shadow's crowned ability, in the same three moments as a Sovereign's mechanic: `id` is
+   * the shadow, `pos` where it stands or begins, `radius` its reach, `duration` the step's length,
+   * `targetIds` the bodies it concerns, `index` repeats within one use (each bolt of the storm, each
+   * mirror's blow). Standing rules (The King Returns, Warden's Vigil) send a single `strike` when they act.
+   */
+  | { type: "crown_cast"; id: number; defId: string; ability: CrownAbilityId; step: MechanicStep; index: number; pos: Vec2; radius: number; duration: number; targetIds: number[] }
+  /**
+   * The Legion Strike: as the Ascendant Fury ends, every deployed shadow (`ids`) cuts `targetId`
+   * together; `crowned` lists those that are crowned. Sent once, before the hits it causes.
+   */
+  | { type: "legion_strike"; ids: number[]; crowned: number[]; targetId: number; pos: Vec2 }
+  /**
+   * An awakened path's rule acting (Thunderhead's sky bolt, Sunfire's eruption, Event Horizon's
+   * singularity): `sourceId` the warrior, `pos` where it acts, `targetIds` whom it strikes, `stacks`
+   * the build-up it fired at, `paired` whether its signature pairing was in play.
+   */
+  | { type: "path_proc"; path: AwakenablePath; rule: AwakeningRuleId; sourceId: number; pos: Vec2; radius: number; targetIds: number[]; stacks: number; paired: boolean };
 
 /** Whether a `cast` event starts a cast (the ultimate's later strikes repeat its event). */
 export function startsCast(e: Extract<GameEvent, { type: "cast" }>): boolean {

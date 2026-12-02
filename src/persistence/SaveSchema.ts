@@ -13,6 +13,8 @@ import { EQUIPMENT_TEMPLATES, STAT_LABEL } from "@/game/data/equipment";
 import { SKILLS } from "@/game/data/skills";
 import { GEAR_EFFECTS, type GearEffectId } from "@/game/data/gearEffects";
 import { APEX_MAX, APEX_SKILLS, noApex, type ApexRanks } from "@/game/data/apex";
+import { AWAKENABLE_PATHS, AWAKENING_MAX, CROWN_MAX, DAMAGE_NUMBER_MODES, RECKONING_DAILY_KEYS, emptyAwakeningState, emptyReckoningState, isCrownable, type AwakeningState, type DamageNumbersMode, type ReckoningState } from "@/game/data/monarch";
+import { SOVEREIGN_IDS } from "@/game/data/sovereigns";
 import { SIGNATURE_IDS, SIGNATURE_RANK_MAX, SIGNATURE_SLOTS, SIGNATURES, SYNERGIES, emptySignatureState, type EvolutionId, type SignatureId, type SignatureState, type SynergyId, type VisualQuality } from "@/game/data/signatures";
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -103,6 +105,7 @@ export function sanitizeProfile(raw: unknown): { profile: Profile; repaired: boo
         stars: num(s.stars, 0, 0, 5),
         deployed: s.deployed === true,
         recruitedAt: num(s.recruitedAt, Date.now()),
+        ...(isCrownable(s.defId) && isNum(s.crown) && s.crown >= 1 ? { crown: num(s.crown, 0, 0, CROWN_MAX) } : {}),
       });
     }
   }
@@ -144,6 +147,8 @@ export function sanitizeProfile(raw: unknown): { profile: Profile; repaired: boo
       ...sanitizeTechniques(p.techniques, p.artForms),
       apex: sanitizeApex(p.apex),
       signatures: sanitizeSignatures(p.signatures),
+      crowns: num(p.crowns, 0),
+      awakening: sanitizeAwakening(p.awakening),
     },
     equipment: { equipped, inventory },
     skills: { unlocked: Array.isArray(sk.unlocked) ? sk.unlocked.filter((id): id is string => isStr(id) && SKILLS.some((n) => n.id === id)) : [] },
@@ -187,11 +192,16 @@ export function sanitizeProfile(raw: unknown): { profile: Profile; repaired: boo
     })(),
     modes: {
       keyDay: isStr(md.keyDay) ? md.keyDay : "",
-      keys: { vault: num(mk.vault, 3, 0, 3), rift: num(mk.rift, 3, 0, 3), crypt: num(mk.crypt, 3, 0, 3), hunt: num(mk.hunt, 3, 0, 3), tyrant: num(mk.tyrant, 2, 0, 2) },
+      keys: { vault: num(mk.vault, 3, 0, 3), rift: num(mk.rift, 3, 0, 3), crypt: num(mk.crypt, 3, 0, 3), hunt: num(mk.hunt, 3, 0, 3), tyrant: num(mk.tyrant, 2, 0, 2), reckoning: num(mk.reckoning, RECKONING_DAILY_KEYS, 0, RECKONING_DAILY_KEYS) },
       endlessBest: num(md.endlessBest, 0),
       vaultBest: big(md.vaultBest, 0),
+      reckoning: sanitizeReckoning(md.reckoning),
     },
-    tutorial: { completed: Array.isArray(tut.completed) ? tut.completed.filter(isStr) : [], finished: tut.finished === true },
+    tutorial: {
+      completed: Array.isArray(tut.completed) ? tut.completed.filter(isStr) : [],
+      finished: tut.finished === true,
+      tipsSeen: isObj(tut.tipsSeen) ? Object.fromEntries(Object.entries(tut.tipsSeen).filter(([, v]) => isNum(v) && v >= 0).slice(0, 500).map(([k, v]) => [k, Math.min(999, Math.floor(v as number))])) : {},
+    },
     settings: {
       music: numF(st.music, def.settings.music),
       sfx: numF(st.sfx, def.settings.sfx),
@@ -202,20 +212,56 @@ export function sanitizeProfile(raw: unknown): { profile: Profile; repaired: boo
       quickReveals: st.quickReveals === true,
       keepAwake: st.keepAwake !== false,
       visualQuality: (["full", "balanced", "performance"] as const).includes(st.visualQuality as VisualQuality) ? (st.visualQuality as VisualQuality) : def.settings.visualQuality,
+      damageNumbers: DAMAGE_NUMBER_MODES.includes(st.damageNumbers as DamageNumbersMode) ? (st.damageNumbers as DamageNumbersMode) : def.settings.damageNumbers,
+      autoBind: st.autoBind === true,
+      showFps: st.showFps === true,
     },
   };
-  // Deployed summons cannot exceed what the save could legitimately hold.
+  // Deployed summons cannot exceed what the save could legitimately hold: the most deployment slots
+  // any save can have (fights field only as many as the save's own slots, so a save with fewer slots
+  // keeps its choice without fielding more).
   let deployed = 0;
   for (const s of profile.summons.collection) {
     if (s.deployed) {
       deployed += 1;
-      if (deployed > 4) {
+      if (deployed > MAX_DEPLOY_SLOTS) {
         s.deployed = false;
         repaired = true;
       }
     }
   }
   return { profile, repaired };
+}
+
+/**
+ * The most deployment slots a save can reach: 2 to start, Third Oath (+1), the Ascension tree's
+ * Command (+1), and ranks C and S (+1 each). A test holds this to the rules in progression/stats.ts.
+ */
+export const MAX_DEPLOY_SLOTS = 6;
+
+/** Path Awakening ranks (v16): a whole number per path, clamped to the maximum. */
+function sanitizeAwakening(v: unknown): AwakeningState {
+  const out = emptyAwakeningState();
+  if (!isObj(v)) return out;
+  for (const path of AWAKENABLE_PATHS) if (isNum(v[path])) out[path] = Math.max(0, Math.min(AWAKENING_MAX, Math.floor(v[path] as number)));
+  return out;
+}
+
+/** Reckonings (v16): per Sovereign, the highest tier cleared and each tier's best time. */
+function sanitizeReckoning(v: unknown): ReckoningState {
+  const out = emptyReckoningState();
+  if (!isObj(v)) return out;
+  for (const id of SOVEREIGN_IDS) {
+    const r = v[id];
+    if (!isObj(r)) continue;
+    const cleared = isNum(r.cleared) ? Math.max(0, Math.min(3, Math.floor(r.cleared))) : 0;
+    const best = Array.isArray(r.best) ? r.best : [];
+    out[id] = {
+      cleared: cleared as 0 | 1 | 2 | 3,
+      best: [0, 1, 2].map((i) => (isNum(best[i]) && (best[i] as number) > 0 && i < cleared ? Math.min(1e6, best[i] as number) : 0)) as [number, number, number],
+    };
+  }
+  return out;
 }
 
 /**

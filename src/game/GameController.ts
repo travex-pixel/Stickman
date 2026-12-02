@@ -60,6 +60,9 @@ import type { BattleRenderer } from "./render/BattleRenderer";
 import { summonDef } from "./data/summons";
 import { REDUCED_FADE, REVEAL_LENGTH, oathRate, selectReveal, type AriseCue, type RevealStaging } from "./render/cinematics/reveal";
 import { WEAPON_PATHS } from "./progression/weaponPaths";
+import { awakenPath as awakenPathRule, canStartReckoning, crownShadow as crownShadowRule } from "./progression/monarch";
+import type { ReckoningTier } from "./data/monarch";
+import type { SovereignId } from "./data/sovereigns";
 import { describeReward, verifyCode } from "./economy/codes";
 import { generateItem } from "./economy/loot";
 import { ABILITIES } from "./data/abilities";
@@ -486,7 +489,7 @@ export class GameController {
     const m = this.profile.modes;
     if (m.keyDay !== day) {
       m.keyDay = day;
-      m.keys = { vault: MODES.vault.dailyKeys ?? 3, rift: MODES.rift.dailyKeys ?? 3, crypt: MODES.crypt.dailyKeys ?? 3, hunt: MODES.hunt.dailyKeys ?? 3, tyrant: MODES.tyrant.dailyKeys ?? 2 };
+      m.keys = { vault: MODES.vault.dailyKeys ?? 3, rift: MODES.rift.dailyKeys ?? 3, crypt: MODES.crypt.dailyKeys ?? 3, hunt: MODES.hunt.dailyKeys ?? 3, tyrant: MODES.tyrant.dailyKeys ?? 2, reckoning: MODES.reckoning.dailyKeys ?? 3 };
       this.commit();
     }
   }
@@ -494,6 +497,8 @@ export class GameController {
   modeAvailability(mode: ModeId): { ok: boolean; reason?: string } {
     const p = this.profile;
     const def = MODES[mode];
+    // A Reckoning needs a chosen Sovereign and tier: it starts through startReckoning only.
+    if (mode === "reckoning") return { ok: false, reason: "Choose a Sovereign to reckon with" };
     if (mode === "trial") {
       const step = nextRankStep(p);
       if (!step) return { ok: false, reason: "S rank reached" };
@@ -2067,6 +2072,45 @@ export class GameController {
     return gain;
   }
 
+  /**
+   * Monarch update (data/monarch.ts, progression/monarch.ts). Contract: these signatures are frozen.
+   * startReckoning is the simulation's to wire (until then it refuses); crowning and awakening are
+   * plain purchases.
+   */
+  startReckoning(sovereign: SovereignId, tier: ReckoningTier): boolean {
+    this.userGesture();
+    const can = canStartReckoning(this.profile, sovereign, tier);
+    this.sfx("error", { volume: 0.4 });
+    this.toast(can.ok ? "Reckonings are not open yet" : can.reason, "warn");
+    return false;
+  }
+
+  crownShadow(instanceId: string): boolean {
+    this.userGesture();
+    if (!crownShadowRule(this.profile, instanceId)) {
+      this.sfx("error", { volume: 0.3 });
+      return false;
+    }
+    this.sfx("summon_claim", { volume: 0.7 });
+    this.refreshLoadout();
+    this.afterProgression();
+    this.commit();
+    return true;
+  }
+
+  awakenPath(): boolean {
+    this.userGesture();
+    if (!awakenPathRule(this.profile)) {
+      this.sfx("error", { volume: 0.3 });
+      return false;
+    }
+    this.sfx("summon_claim", { volume: 0.7 });
+    this.refreshLoadout();
+    this.afterProgression();
+    this.commit();
+    return true;
+  }
+
   /** One swap: a benched shadow takes a fielded one's place. */
   swapSummon(incomingId: string, outId: string): boolean {
     this.userGesture();
@@ -2465,7 +2509,7 @@ export class GameController {
 
   replayTutorial(): void {
     const p = this.profile;
-    p.tutorial = { completed: [], finished: false };
+    p.tutorial = { completed: [], finished: false, tipsSeen: p.tutorial.tipsSeen };
     this.tutorialSubstep = 0;
     this.tutorialElapsed = 0;
     this.closeModal();
