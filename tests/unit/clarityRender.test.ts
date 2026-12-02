@@ -32,7 +32,7 @@ vi.mock("pixi.js", async (orig) => {
 
 import { DamageNumbers, fmtNum } from "../../src/game/render/DamageNumbers";
 import { PrismNumbers } from "../../src/game/render/apex/PrismNumbers";
-import { EDGE_MARGIN, ImportanceRef, MAX_FIGURES, MAX_WORDS, MERGE_WINDOW, SIZE_MAX, SIZE_MIN, TOP_MARGIN, admits, canMerge, clampInto, fmtDamage } from "../../src/game/render/clarity";
+import { ALLY_FADED_ALPHA, COVER_FULL, EDGE_MARGIN, ImportanceRef, MAX_FIGURES, MAX_WORDS, MERGE_WINDOW, SIZE_MAX, SIZE_MIN, TOP_MARGIN, admits, allyDepth, canMerge, clampInto, coverShare, fadeTarget, fadedAlpha, fmtDamage } from "../../src/game/render/clarity";
 import { DAMAGE_NUMBER_MODES } from "../../src/game/data/monarch";
 
 interface Slot {
@@ -282,5 +282,34 @@ describe("the damage numbers setting", () => {
     expect(blow(n, 1, 100)).toBeGreaterThanOrEqual(0);
     n.tallyAdd(100, 0xe9c97a);
     expect(n.tallyOn).toBe(true);
+  });
+});
+
+describe("the warrior always reads: his shadows give way", () => {
+  const warrior = { minX: 100, maxX: 140, minY: 200, maxY: 300 };
+
+  it("measures how much of the warrior's box a shadow covers", () => {
+    expect(coverShare(warrior, { minX: 0, maxX: 50, minY: 0, maxY: 400 })).toBe(0);
+    expect(coverShare(warrior, { minX: 0, maxX: 400, minY: 0, maxY: 400 })).toBe(1);
+    expect(coverShare(warrior, { minX: 120, maxX: 400, minY: 250, maxY: 400 })).toBeCloseTo(0.25, 6);
+  });
+
+  it("fades a shadow by how much it covers him, fully at COVER_FULL, never one in a signature's show", () => {
+    expect(fadeTarget(0, false)).toBe(0);
+    expect(fadeTarget(COVER_FULL / 2, false)).toBeCloseTo(0.5, 6);
+    expect(fadeTarget(COVER_FULL, false)).toBe(1);
+    expect(fadeTarget(0.9, false)).toBe(1);
+    // Its ultimate, or the bodies a signature skill's held focus names, are never faded.
+    expect(fadeTarget(0.9, true)).toBe(0);
+    expect(fadedAlpha(0)).toBe(1);
+    expect(fadedAlpha(1)).toBeCloseTo(ALLY_FADED_ALPHA, 6);
+    expect(fadedAlpha(2)).toBeCloseTo(ALLY_FADED_ALPHA, 6);
+    expect(fadedAlpha(0.5)).toBeGreaterThan(ALLY_FADED_ALPHA);
+  });
+
+  it("draws an overlapping shadow behind him, and leaves one apart at its own depth", () => {
+    expect(allyDepth(120, 100, true)).toBeLessThan(100);
+    expect(allyDepth(80, 100, true)).toBe(80);
+    expect(allyDepth(120, 100, false)).toBe(120);
   });
 });

@@ -14,6 +14,7 @@ import { strikeWindow, swingVariant } from "./rigs/pose";
 import { ELITES } from "../data/elites";
 import { ParticleSystem } from "./Particles";
 import { DamageNumbers, fmtNum } from "./DamageNumbers";
+import { allyDepth, coverShare, fadeTarget, fadedAlpha, ALLY_TRAIL_FADED, FADE_RATE, type Rect } from "./clarity";
 import type { DamageNumbersMode } from "../data/monarch";
 import { Background, backdropResolution } from "./Background";
 import { destroyTextures, hardCircle, shard, softCircle, spark, vignette } from "./textures";
@@ -159,9 +160,28 @@ const FOCUS_DIM = 0.38;
 /** The struck body's shudder during a hit-stop, in px at full figure scale, and the hold left below which it dies away. */
 const HOLD_SHUDDER = 2.6;
 const HOLD_SHUDDER_FADE = 0.045;
-/** The army's big bodies (bosses and vanguards) thin out when they stand in front of the warrior, within this many world units of him, by this much. */
-const BIG_ALLY_COVER = 52;
-const BIG_ALLY_VEIL = 0.5;
+/**
+ * The warrior's box (base px) for his shadows' fade: his drawn height, and this share of it either
+ * side of his feet (body and the near reach of his blade). A shadow's box is its own height and
+ * ALLY_HALF_W of it either side.
+ */
+const WARRIOR_HALF_W = 0.24;
+const ALLY_HALF_W = 0.26;
+/** A summon's weapon trail at full strength (Trails.acquire). */
+const SUMMON_TRAIL_ALPHA = 0.55;
+/**
+ * The warrior's ground mark: a thin ivory ring at his feet (rig units at scale 1), always drawn,
+ * firmer while his army crowds him; and a soft light at his back, a faint rim that grows with the
+ * crowd. Both are one shape built once and only moved, at every quality tier and with reduced
+ * effects (nothing in them flashes or moves on its own).
+ */
+const MARK_RX = 21;
+const MARK_RY = 6.4;
+const MARK_COLOR = 0xf4e4bd;
+const MARK_ALPHA = 0.5;
+const MARK_ALPHA_CROWD = 0.9;
+const GLOW_ALPHA = 0.08;
+const GLOW_ALPHA_CROWD = 0.3;
 /** A blow taken that costs this share of the warrior's health is major (kept by "big"), as is a heal of this share of its body's. */
 const TAKEN_MAJOR = 0.06;
 const HEAL_MAJOR = 0.1;
@@ -238,6 +258,13 @@ export class BattleRenderer implements ImpactHost {
   private numbers!: DamageNumbers;
   /** Which damage numbers show (Settings), kept until the pool exists. */
   private numberMode: DamageNumbersMode = "all";
+  /** The warrior's ground mark and the light at his back (see MARK_RX). */
+  private readonly warriorMark = new Graphics();
+  private readonly warriorGlow = new Sprite();
+  /** The warrior's box this frame (base px) for his shadows' fade, and how crowded he is (0 to 1). */
+  private readonly warriorBox: Rect & { on: boolean; y: number } = { minX: 0, minY: 0, maxX: 0, maxY: 0, on: false, y: 0 };
+  private readonly allyBox: Rect = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  private crowd = 0;
   private flashRect = new Graphics();
   private pulse = new Sprite();
   private letterbox = new Graphics();
@@ -430,6 +457,14 @@ export class BattleRenderer implements ImpactHost {
     this.cameraLayer.addChild(this.reflectLayer, this.decalLayer, this.sovDark, this.sigGround, this.sovGround, this.groundFx, this.entityLayer, this.projectileLayer, this.orbLayer, this.trails.graphics, this.fxGraphics, this.apex.fx, this.sigFx, this.sovFx, this.particles.container, this.numbers.container, this.apex.prism.container, this.cinematicLayer);
     this.entityLayer.sortableChildren = true;
     this.entityLayer.addChild(this.focusTicks);
+    this.warriorMark.ellipse(0, 0, MARK_RX, MARK_RY).fill({ color: MARK_COLOR, alpha: 0.12 }).ellipse(0, 0, MARK_RX, MARK_RY).stroke({ width: 1.5, color: MARK_COLOR, alpha: 1 });
+    this.warriorMark.visible = false;
+    this.warriorGlow.texture = softCircle();
+    this.warriorGlow.anchor.set(0.5);
+    this.warriorGlow.blendMode = "add";
+    this.warriorGlow.tint = 0xfff0d2;
+    this.warriorGlow.visible = false;
+    this.entityLayer.addChild(this.warriorMark, this.warriorGlow);
     this.focusTicks.zIndex = 9000;
     this.pulse.texture = vignette();
     this.pulse.tint = 0xcc3f4b;
@@ -806,6 +841,7 @@ export class BattleRenderer implements ImpactHost {
     this.sov.update(frozen ? 0 : wdt, dt);
     this.applySigMods();
     this.applySigFocus(world);
+    this.syncWarriorMark(world);
     if (perf) this.sec(9);
     if (!paused) this.frameCamera(world, alpha);
     this.camera.update(dt);
@@ -943,6 +979,22 @@ export class BattleRenderer implements ImpactHost {
     seen.clear();
     const mirrorFloor = this.background?.arena === "mirror_hall";
     const player = world.player;
+    // The warrior's drawn box this frame: his shadows that cover it fade and draw behind him.
+    const wb = this.warriorBox;
+    const pv = this.views.get(player.id);
+    wb.on = !!pv && !player.dead;
+    if (pv && wb.on) {
+      const py = lerp(player.prevPos.y, player.pos.y, alpha);
+      const pds = this.figureScale(py);
+      const px = this.sx(lerp(player.prevPos.x, player.pos.x, alpha)) + pv.slide * pds;
+      const top = pv.rig.top * pds;
+      wb.minX = px - top * WARRIOR_HALF_W;
+      wb.maxX = px + top * WARRIOR_HALF_W;
+      wb.maxY = this.sy(py);
+      wb.minY = wb.maxY - top;
+      wb.y = py;
+    }
+    let crowd = 0;
     for (const e of world.entities.values()) {
       seen.add(e.id);
       let v = this.views.get(e.id);
@@ -1024,13 +1076,27 @@ export class BattleRenderer implements ImpactHost {
       if (v.lit > 0) v.lit = Math.max(0, v.lit - (realDt > 0 ? realDt : this.frameDt) * 3.2);
       rig.setWhite(v.lit > 0.02 ? Math.max(white, v.lit) : white);
       if (e.summon?.temporary) rig.root.alpha = Math.min(rig.root.alpha, 0.72);
-      // A big shadow standing in front of the warrior thins out, so he is never lost behind his
-      // own army; it fills back in as soon as it steps clear.
+      // The warrior always reads: a shadow whose body covers his is drawn behind him and fades
+      // while it covers him (by how much), then fills back in. One in a signature skill's show (its
+      // cast, a Sovereign shadow's ultimate, the bodies a held focus names) is left whole.
       if (e.kind === "summon") {
-        const big = e.summon?.role === "sovereign" || e.summon?.role === "vanguard";
-        const covering = !e.dead && big && e.pos.y >= player.pos.y - 4 && Math.abs(e.pos.x - player.pos.x) < BIG_ALLY_COVER;
-        v.veil = damp(v.veil, covering ? 1 : 0, 9, realDt > 0 ? realDt : this.frameDt);
-        if (v.veil > 0.01) rig.root.alpha = Math.min(rig.root.alpha, 1 - BIG_ALLY_VEIL * v.veil);
+        let share = 0;
+        if (wb.on && !e.dead) {
+          const a = this.allyBox;
+          const top = rig.top * ds;
+          a.minX = sx - top * ALLY_HALF_W;
+          a.maxX = sx + top * ALLY_HALF_W;
+          a.maxY = sy;
+          a.minY = sy - top;
+          share = coverShare(wb, a);
+        }
+        const exempt = share > 0 && this.sig.involved(e.id);
+        if (share > 0 && !exempt) rig.root.zIndex = allyDepth(y, wb.y, true);
+        v.veil = damp(v.veil, fadeTarget(share, exempt), FADE_RATE, realDt > 0 ? realDt : this.frameDt);
+        if (v.veil > 0.01) {
+          rig.root.alpha = Math.min(rig.root.alpha, fadedAlpha(v.veil));
+          if (v.veil > crowd) crowd = v.veil;
+        } else v.veil = 0;
       }
       const submerged = hasStatus(e, "submerged");
       if (submerged) {
@@ -1084,6 +1150,8 @@ export class BattleRenderer implements ImpactHost {
         }
       }
       if (!held) this.syncTrail(v, e, e.id === player.id);
+      // A fading shadow's blade trail dims with it (it is drawn over the field, him included).
+      if (v.trail && e.kind === "summon") v.trail.alpha = SUMMON_TRAIL_ALPHA * (1 - (1 - ALLY_TRAIL_FADED) * v.veil);
       if (mirrorFloor || v.reflect) this.syncReflection(v, e, sx + v.slide * ds, sy, ds, mirrorFloor);
       this.drawBar(v, e, sx, sy, ds);
       if (e.id === player.id) {
@@ -1099,6 +1167,40 @@ export class BattleRenderer implements ImpactHost {
         this.views.delete(id);
       }
     }
+    this.crowd = crowd;
+  }
+
+  /**
+   * The warrior's ground mark and the light at his back follow him (after the signature skills'
+   * body changes, so a cast that takes him off the field takes them too). Firmer while his army
+   * crowds him. Never during a boss entrance or a cinematic's dimming, nor when he is down or gone.
+   */
+  private syncWarriorMark(world: World): void {
+    const p = world.player;
+    const v = this.views.get(p.id);
+    const mark = this.warriorMark;
+    const glow = this.warriorGlow;
+    const a = v && !p.dead && this.dimOthers < 0.5 && !this.bossIntro ? v.rig.root.alpha : 0;
+    if (!v || a < 0.05) {
+      mark.visible = false;
+      glow.visible = false;
+      return;
+    }
+    const ds = v.rig.root.scale.y;
+    const x = v.rig.root.x;
+    const y = v.rig.root.y;
+    const c = this.crowd;
+    mark.visible = true;
+    mark.position.set(x, y + 1);
+    mark.scale.set(ds);
+    mark.zIndex = v.rig.shadow.zIndex + 0.5;
+    mark.alpha = a * (MARK_ALPHA + (MARK_ALPHA_CROWD - MARK_ALPHA) * c);
+    const h = v.rig.top * ds;
+    glow.visible = true;
+    glow.position.set(x, y - h * 0.5);
+    glow.scale.set((h * 0.7) / 64, (h * 1.2) / 64);
+    glow.zIndex = v.rig.root.zIndex - 0.005;
+    glow.alpha = a * (GLOW_ALPHA + (GLOW_ALPHA_CROWD - GLOW_ALPHA) * c);
   }
 
   /**

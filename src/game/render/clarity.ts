@@ -190,3 +190,54 @@ export function clampInto(x: number, y: number, hw: number, hh: number, view: Vi
   out.y = y0 > y1 ? (y0 + y1) / 2 : y < y0 ? y0 : y > y1 ? y1 : y;
   return out;
 }
+
+// ---------------------------------------------------------------------------------------------
+// The warrior: his shadows give way
+// ---------------------------------------------------------------------------------------------
+
+export interface Rect {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+/** Share (0 to 1) of `a`'s area that `b` covers. */
+export function coverShare(a: Rect, b: Rect): number {
+  const w = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX);
+  const h = Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY);
+  if (w <= 0 || h <= 0) return 0;
+  const area = (a.maxX - a.minX) * (a.maxY - a.minY);
+  return area > 0 ? Math.min(1, (w * h) / area) : 0;
+}
+
+/** A shadow covering this share of the warrior's box is fully faded; less fades it in proportion. */
+export const COVER_FULL = 0.3;
+/** Opacity a shadow keeps when fully faded over the warrior, and its weapon trail's share. */
+export const ALLY_FADED_ALPHA = 0.38;
+export const ALLY_TRAIL_FADED = 0.3;
+/** How fast the fade follows (per second, exponential): about 0.15 s to settle, either way. */
+export const FADE_RATE = 14;
+
+/**
+ * How far (0 to 1) a shadow should fade this frame: by the share of the warrior's box its body
+ * covers. A shadow in a signature skill's show (its own cast, a Sovereign shadow's ultimate, the
+ * bodies a held focus names) never fades, and a dead one or a warrior out of sight asks nothing.
+ */
+export function fadeTarget(share: number, exempt: boolean): number {
+  if (exempt || share <= 0) return 0;
+  return share >= COVER_FULL ? 1 : share / COVER_FULL;
+}
+
+/** The opacity of a shadow faded `veil` (0 to 1). */
+export function fadedAlpha(veil: number): number {
+  return 1 - (1 - ALLY_FADED_ALPHA) * (veil < 0 ? 0 : veil > 1 ? 1 : veil);
+}
+
+/**
+ * The depth a shadow is drawn at: its own, but never in front of the warrior while their bodies
+ * overlap (he is always drawn above his own army).
+ */
+export function allyDepth(y: number, warriorY: number, overlapping: boolean): number {
+  return overlapping && y >= warriorY ? warriorY - 0.01 : y;
+}
