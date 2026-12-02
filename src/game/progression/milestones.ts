@@ -18,15 +18,19 @@ import { bestEverStage, discoveryMet, discoveryProgress, isDiscovered, signature
 import { canUnlockSkill } from "./skills";
 import { anyApexReady } from "./apex";
 import { anyAbilityRankReady } from "./abilityRanks";
+import { awakeningCost, awakeningRank, canAwaken, crownViews, reckoningViews } from "./monarch";
+import type { AwakenablePath } from "../data/monarch";
 
 /** Where the "Next" line leads when tapped. */
-export type GoalTarget = "path" | "boss" | "rift" | "signatures" | "trial" | "summons" | "skills" | "hero";
+export type GoalTarget = "path" | "boss" | "rift" | "signatures" | "trial" | "summons" | "skills" | "hero" | "reckoning" | "crown" | "awaken";
 
 export interface NextGoal {
   /** Which rule chose it (stable, for tests and the Hero tab's tap). */
   id: string;
   text: string;
   go: GoalTarget;
+  /** What it is about, where the tap needs it: the shadow to crown (its instance), the Reckoning ("sovereign:tier"). */
+  ref?: string;
 }
 
 /**
@@ -82,6 +86,13 @@ function veteranGoal(p: Profile): NextGoal {
   const owned = ownedSpecies(p);
   const unbound = SOVEREIGN_IDS.find((id) => (p.progress.killsByEnemy[id] ?? 0) > 0 && !owned.includes(id));
   if (unbound) return { id: "sovereign", text: `Bind ${ENEMIES[unbound]?.name ?? "the Sovereign"}: hunt it from the Rift`, go: "rift" };
+  // The Monarch update: Crowns and Rift Cores ready to spend, then a Reckoning's first clear.
+  const crown = crownGoal(p);
+  if (crown) return crown;
+  const awaken = awakenGoal(p);
+  if (awaken) return awaken;
+  const first = reckoningGoal(p, true);
+  if (first) return first;
   const sig = signatureGoal(p);
   if (sig) return sig;
   const step = nextRankStep(p);
@@ -90,10 +101,55 @@ function veteranGoal(p: Profile): NextGoal {
   if (star) return { id: "star", text: `${SUMMONS[star.defId]?.name ?? "A shadow"} is ready for ★${(star.stars ?? 0) + 1}`, go: "summons" };
   if (p.player.skillPoints > 0 && (SKILLS.some((n) => canUnlockSkill(p, n.id).ok) || anyApexReady(p))) return { id: "points", text: `Spend your ${p.player.skillPoints} skill point${p.player.skillPoints === 1 ? "" : "s"} in Skills`, go: "skills" };
   if (anyAbilityRankReady(p)) return { id: "arts", text: "Rank up an ability in Skills, Arts", go: "skills" };
+  // A cleared Reckoning with keys left: the day's Crowns.
+  const repeat = reckoningGoal(p, false);
+  if (repeat) return repeat;
   const ahead = nextGateAhead(p);
   if (ahead) return { id: "next_gate", text: `Push to stage ${ahead}: ${ENEMIES[bossForStage(ahead)]?.name ?? "a boss"} waits`, go: "rift" };
   return techniqueGoal(p) ?? pushGoal(p);
 }
+
+/**
+ * A shadow that can be crowned now: a fielded one first (it fights, and brings the Legion Strike),
+ * then the lowest crown (the first crown is the rule itself).
+ */
+function crownGoal(p: Profile): NextGoal | null {
+  const fielded = (id: string) => (p.summons.collection.find((s) => s.instanceId === id)?.deployed ? 0 : 1);
+  const v = crownViews(p)
+    .filter((x) => x.can.ok)
+    .sort((a, b) => fielded(a.instanceId) - fielded(b.instanceId) || a.crown - b.crown)[0];
+  if (!v) return null;
+  const name = (SUMMONS[v.defId]?.name ?? "a shadow").replace(/^The /, "the ");
+  return { id: "crown", text: v.crown === 0 ? `Crown ${name}: ${v.ability.name}` : `Raise ${name} to crown ${ROMAN[v.crown + 1]}`, go: "crown", ref: v.instanceId };
+}
+
+/** The chosen path's next awakening rank, when the Rift Cores for it are there. */
+function awakenGoal(p: Profile): NextGoal | null {
+  if (!canAwaken(p).ok) return null;
+  const path = p.player.weaponPath as AwakenablePath;
+  const rank = awakeningRank(p) + 1;
+  const name = path.charAt(0).toUpperCase() + path.slice(1);
+  return { id: "awaken", text: `Awaken ${name} to rank ${ROMAN[rank]} (${awakeningCost(p)} Rift Cores)`, go: "awaken" };
+}
+
+/**
+ * A Reckoning to fight: `first`, the lowest open tier not yet cleared (it pays the most and spends no
+ * key); otherwise, with keys left, the highest cleared tier (the best repeat).
+ */
+function reckoningGoal(p: Profile, first: boolean): NextGoal | null {
+  let best: { sov: string; tier: number; crowns: number } | null = null;
+  for (const v of reckoningViews(p)) {
+    for (const t of v.tiers) {
+      if (!t.open.ok || t.cleared === first) continue;
+      if (!best || (first ? t.tier < best.tier : t.tier > best.tier)) best = { sov: v.sovereign, tier: t.tier, crowns: t.crowns };
+    }
+  }
+  if (!best) return null;
+  const name = (ENEMIES[best.sov]?.name ?? "a Sovereign").replace(/^The /, "the ");
+  return { id: first ? "reckoning_first" : "reckoning", text: `Reckoning ${ROMAN[best.tier]} with ${name}: ${best.crowns} Crowns`, go: "reckoning", ref: `${best.sov}:${best.tier}` };
+}
+
+const ROMAN = ["", "I", "II", "III", "IV", "V"];
 
 /** The undiscovered signature skill whose rule is closest to met (a hidden one keeps its secret). */
 function signatureGoal(p: Profile): NextGoal | null {

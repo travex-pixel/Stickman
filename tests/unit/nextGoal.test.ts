@@ -69,6 +69,10 @@ describe("the Next line", () => {
     p.progress.killsByEnemy.mirror_knight = 1;
     expect(take().text).toContain("Mirror Knight");
     claimEssence(p, "mirror_knight");
+    // Bound, its Reckoning's first clear is open (monarchMenus.test.ts holds the Monarch goals' order).
+    expect(take()).toMatchObject({ id: "reckoning_first", go: "reckoning" });
+    p.modes.reckoning.mirror_knight.cleared = 3;
+    p.modes.keys.reckoning = 0;
     // A signature skill's rule (the one nearest done).
     const sig = take();
     expect(sig.go).toBe("signatures");
@@ -82,6 +86,8 @@ describe("the Next line", () => {
     const s = p.summons.collection.find((x) => x.defId === "veilshot")!;
     s.shards = 999;
     p.player.riftCores = 99;
+    // (The path fully awakened: Rift Cores for a rank would come first.)
+    p.player.awakening.stormblade = 5;
     expect(take().id).toBe("star");
     s.shards = 0;
     p.player.riftCores = 0;
@@ -89,7 +95,7 @@ describe("the Next line", () => {
     const g = take();
     expect(g.id).toBe("next_gate");
     expect(g.text).toMatch(/^Push to stage \d+/);
-    expect(order).toEqual(["sovereign", "signature", "trial", "star", "next_gate"]);
+    expect(order).toEqual(["sovereign", "reckoning_first", "signature", "trial", "star", "next_gate"]);
   });
 
   it("tells the owner's level-570 save to choose its weapon path", () => {

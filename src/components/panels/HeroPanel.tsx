@@ -17,6 +17,8 @@ import type { Profile } from "@/game/progression/profile";
 import { canAttemptTrial, nextRankStep, rankLetter } from "@/game/progression/ranks";
 import { nextGoal } from "@/game/progression/milestones";
 import { buyMaxPreview } from "@/game/progression/upgrades";
+import type { SovereignId } from "@/game/data/sovereigns";
+import type { ReckoningTier } from "@/game/data/monarch";
 import { fmt, fmtStat } from "@/lib/format";
 import { cn } from "@/lib/cn";
 
@@ -422,6 +424,21 @@ function NextGoal() {
         return c.openSignatures();
       case "trial":
         return canAttemptTrial(profile) ? c.startMode("trial") : c.setPanel("rift");
+      case "reckoning": {
+        // The goal's own Reckoning: its card, where FIGHT is (nothing here starts it).
+        const [sov, tier] = (goal.ref ?? "").split(":");
+        return sov && tier ? c.openReckoning(sov as SovereignId, Number(tier) as ReckoningTier) : c.openReckonings();
+      }
+      case "crown":
+        if (goal.ref) {
+          c.setPanel("summons");
+          c.selectSummon(goal.ref);
+          return c.openCrown(goal.ref);
+        }
+        return c.setPanel("summons");
+      case "awaken":
+        c.setPanel("skills");
+        return c.openAwakening();
       default:
         return c.setPanel(goal.go);
     }
