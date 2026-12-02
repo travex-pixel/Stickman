@@ -188,10 +188,11 @@ function ArmyRow() {
     const [id, defId, hp] = part.split(":");
     return { id: id!, defId: defId!, hp: Number(hp) };
   });
-  // Five shadows and more draw a little smaller and closer. The command switch never gives up
-  // width (six full discs cut "Guard" off at 412px): where both still do not fit on one line (six
-  // under 400px, five under 360), the army steps down to a line of its own, at the right.
-  const many = summons.length >= 5;
+  // Four shadows and more draw a little smaller and closer (26px, 4px apart). The command switch
+  // (186px) never gives up width: six full discs cut "Guard" off at 412px. Where both still do not
+  // fit on one line the army takes a line of its own, at the right: six from 390px down, five from
+  // 360, three and more at 320. At 412 all six share the switch's line.
+  const many = summons.length >= 4;
   return (
     <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1 min-w-0" data-testid="army-row">
       <div className="pointer-events-auto shrink-0">

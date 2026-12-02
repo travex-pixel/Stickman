@@ -8,7 +8,6 @@ import type { Profile } from "./profile";
 import { nextRankStep, rankLetter } from "./ranks";
 import { frontierStage, isGateStage } from "./campaign";
 import { computeModifiers } from "./stats";
-import { WEAPON_PATHS } from "./weaponPaths";
 import { SOVEREIGN_IDS, SOVEREIGN_START } from "../data/sovereigns";
 import { SIGNATURES, SIGNATURE_IDS, type SignatureId } from "../data/signatures";
 import { SUMMONS } from "../data/summons";
@@ -56,7 +55,8 @@ export function nextMilestone(p: Profile): string {
  * beginner at what the next stages open, a rank, then the next technique.
  */
 export function nextGoal(p: Profile): NextGoal {
-  if (weaponPathWaiting(p)) return { id: "path", text: `Choose your weapon path: ${WEAPON_PATHS.map((w) => w.name).join(", ").replace(/, ([^,]*)$/, " or $1")}`, go: "path" };
+  // Short enough for the Hero tab's one line at 360px (the sheet names the three).
+  if (weaponPathWaiting(p)) return { id: "path", text: "Choose your weapon path, once for good", go: "path" };
   const gate = p.progress.bossGate;
   if (gate) return { id: "gate", text: `Defeat ${ENEMIES[bossForStage(gate)]?.name ?? "the boss"} at stage ${gate}`, go: "boss" };
   return isVeteran(p) ? veteranGoal(p) : beginnerGoal(p);

@@ -170,15 +170,17 @@ function SealsView({ branch, short }: { branch: SkillBranch; short: boolean }) {
   const hit = Math.max(44, disc);
   // The detail is stacked (title, description, a full-width Learn) where it fits, and one row with a
   // small Learn where it does not (measured: at 360x800 the stacked form pushed Learn off the panel).
-  const [detail, tight] = useCompactFit<HTMLDivElement>(`${selected.id}:${owned}`);
+  const cardBelow = short && pathWaiting && selectedId === null;
+  const [detail, tight] = useCompactFit<HTMLDivElement>(`${selected.id}:${owned}:${cardBelow}`);
   const compact = short || tight;
   const summary = branchSummary(profile, branch);
   const short1 = profile.player.skillPoints < selected.cost && !owned;
   const learnLabel = check.ok ? `Learn · ${selected.cost} ${selected.cost === 1 ? "point" : "points"}` : check.reason === "requires" ? "Learn the seal before" : `Needs ${selected.cost} ${selected.cost === 1 ? "point" : "points"}`;
   return (
     <>
-      {/* An unchosen weapon path takes this line until it is chosen: the one choice not to miss. */}
-      {pathWaiting ? (
+      {/* An unchosen weapon path takes this line until it is chosen: the one choice not to miss.
+          (On a short phone there is no room above the seals: it takes the detail's place below.) */}
+      {pathWaiting && !short ? (
         <WeaponPathCard short={short} />
       ) : (
       /* What the branch is for, and what it gives now, in plain numbers. */
@@ -239,6 +241,11 @@ function SealsView({ branch, short }: { branch: SkillBranch; short: boolean }) {
           );
         })}
       </div>
+      {cardBelow ? (
+        <div className="mt-2 flex flex-1 min-h-0 items-end">
+          <WeaponPathCard short={short} />
+        </div>
+      ) : (
       <div ref={detail} className={cn("flex flex-1 min-h-0", compact ? "mt-2 items-end gap-3" : "mt-3 flex-col")} data-testid="skill-detail" data-compact={compact || undefined}>
         <div className="flex flex-col min-w-0 flex-1">
           <span className="t-title text-t1 truncate">
@@ -275,6 +282,7 @@ function SealsView({ branch, short }: { branch: SkillBranch; short: boolean }) {
           )}
         </div>
       </div>
+      )}
     </>
   );
 }

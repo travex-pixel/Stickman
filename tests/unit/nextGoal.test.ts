@@ -44,7 +44,7 @@ describe("the Next line", () => {
     p.progress.bossGate = 87;
     expect(weaponPathWaiting(p)).toBe(true);
     expect(nextGoal(p)).toMatchObject({ id: "path", go: "path" });
-    expect(nextGoal(p).text).toBe("Choose your weapon path: Stormblade, Infernal or Voidfang");
+    expect(nextGoal(p).text).toBe("Choose your weapon path, once for good");
     p.player.weaponPath = "voidfang";
     expect(nextGoal(p)).toMatchObject({ id: "gate", go: "boss" });
     // Not before the seal that opens it.
