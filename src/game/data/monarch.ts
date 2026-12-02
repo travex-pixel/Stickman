@@ -86,7 +86,7 @@ export const CROWNABLE_IDS: readonly CrownableId[] = ["mirror_knight", "storm_ti
 export const CROWN_MAX = 3;
 
 /** Crowns to raise a shadow's crown from `crown` to `crown + 1` (provisional). */
-export const CROWN_COSTS: readonly number[] = [12, 24, 40];
+export const CROWN_COSTS: readonly number[] = [10, 18, 26];
 
 /** Each shadow's crowned rule: a fourth ability for a Sovereign, one rule for an older legendary. */
 export type CrownAbilityId = "hall_of_blades" | "eye_of_the_storm" | "black_coronation" | "kings_return" | "wardens_vigil";
@@ -133,7 +133,7 @@ export const AWAKENABLE_PATHS: readonly AwakenablePath[] = ["stormblade", "infer
 export const AWAKENING_MAX = 5;
 
 /** Rift Cores to raise the path's awakening from `rank` to `rank + 1` (provisional). */
-export const AWAKENING_COSTS: readonly number[] = [6, 10, 16, 24, 36];
+export const AWAKENING_COSTS: readonly number[] = [5, 7, 9, 12, 14];
 
 /** The stage (best ever) from which a chosen path can awaken. */
 export const AWAKENING_UNLOCK_STAGE = 61;
@@ -176,7 +176,7 @@ export const AWAKENINGS: Readonly<Record<AwakenablePath, AwakeningDef>> = {
     name: "Void Awakened",
     rule: "event_horizon",
     ruleName: "Event Horizon",
-    description: "A foe he executes collapses into a small singularity that draws its neighbours in and tears at them.",
+    description: "A foe he executes collapses into a small singularity that draws its neighbours in and tears at them; a boss, never executed, opens one at its feet once worn below half.",
     pairs: "void_collapse",
     pairing: "Void Collapse's well executes what it draws below the threshold.",
   },
@@ -188,6 +188,75 @@ export type AwakeningState = Record<AwakenablePath, number>;
 export function emptyAwakeningState(): AwakeningState {
   return { stormblade: 0, infernal: 0, voidfang: 0 };
 }
+
+// ---------------------------------------------------------------------------------------------------
+// Simulation numbers (tuned by measurement: DESIGN.md, "The Monarch update"). The crowned rules live in
+// summons/crowns.ts, the awakened rules in combat/awakening.ts; the menus' words are made from these
+// (progression/monarch.ts), and tests tie every number on a card to its rule.
+
+/** The shadow's might at crown 0..3 (a multiple of its Sovereign might; 1 below crown 2). */
+export const CROWN_MIGHT: readonly number[] = [1, 1, 1.25, 1.5];
+/** The crowned rule's strength at crown 0..3 (1 at crown 1; its numbers below are crown 1's). */
+export const CROWN_RULE: readonly number[] = [0, 1, 1.4, 1.8];
+
+export const CROWN = {
+  /** Hall of Blades: for `time` seconds each blow the warrior lands is struck again at `share` of it. */
+  hall: { time: 5, warn: 0.35, share: 1, radius: 46 },
+  /** Eye of the Storm: for `time` s, every `every` s, a bolt of `power` blows on each of the `bolts` strongest foes. */
+  storm: { time: 6, warn: 0.5, every: 0.5, bolts: 2, power: 3, radius: 260 },
+  /** Black Coronation: foes held `hold` s (never a boss); all take `bonus` more from the army for `time` s. */
+  coronation: { warn: 0.6, hold: 2, time: 6, bonus: 0.25 },
+  /** The King Returns: a second Royal Decree lane of `power` blows; Court `court` a shadow (was 0.03). */
+  king: { power: 4, court: 0.05, half: 22, gap: 44 },
+  /** Warden's Vigil: once a fight a felling blow is taken; the warrior keeps `keep` of his health. */
+  vigil: { keep: 0.3 },
+} as const;
+
+/**
+ * The Legion Strike: as the Fury's final cut lands, every deployed shadow cuts its target once,
+ * `power` blows each (`crowned` a crowned one, times its crown's might).
+ */
+export const LEGION = { power: 1.2, crowned: 2, radius: 60 } as const;
+
+/** Damage of the rule at rank 0..5 (rank 1 is the numbers below). */
+export const AWAKEN_POWER: readonly number[] = [0, 1, 1.15, 1.3, 1.45, 1.6];
+
+export const THUNDER = {
+  /** Arcs to a sky bolt at rank 1-2, 3-4, 5. */
+  charge: [5, 5, 5, 4, 4, 3] as readonly number[],
+  power: 6,
+  leaps: 3,
+  falloff: 0.75,
+  range: 150,
+  radius: 40,
+} as const;
+
+export const SUNFIRE = {
+  /** Burns to an eruption at rank 1-2, 3-4, 5. */
+  stacks: [6, 6, 6, 5, 5, 4] as readonly number[],
+  power: 2.5,
+  radius: 80,
+  /** The eruption's burn on those it strikes: this times the path's own (a share of his attack a second). */
+  burn: 2,
+} as const;
+
+export const HORIZON = {
+  time: 1.6,
+  tick: 0.25,
+  radius: 90,
+  core: 46,
+  pull: 140,
+  /** Its tear, every tick, on every foe within `radius`. */
+  power: 1.5,
+  /** At most this many open at once. */
+  max: 4,
+  /**
+   * A boss is never executed: below `bossBelow` of its health, his blade opens a singularity at its
+   * feet instead, at most once every `bossEvery` seconds (by rank: 2.5 s, 2 s from rank 3, 1.5 s at 5).
+   */
+  bossBelow: 0.5,
+  bossEvery: [2.5, 2.5, 2.5, 2, 2, 1.5] as readonly number[],
+} as const;
 
 // ---------------------------------------------------------------------------------------------------
 // Settings and tips (wave 1)

@@ -7,7 +7,8 @@ import { factionWithin, isHidden } from "../combat/targeting";
 import { isSovereign, type SovereignMechanic } from "../data/sovereigns";
 import { SOVEREIGN_MIGHT } from "../data/summons";
 import { ECHO_HALF, sendMechanic, warriorBlow } from "../bosses/sovereigns";
-import { CROWN_MIGHT, castCrownAbility, crownCooldown, crownOfEntity } from "./crowns";
+import { castCrownAbility, crownCooldown, crownOfEntity } from "./crowns";
+import { CROWN_MIGHT } from "../data/monarch";
 
 /**
  * SOVEREIGN SHADOWS: a Rift Sovereign bound to the army wields its own mechanics against the

@@ -1431,6 +1431,9 @@ export class World {
       this.kill(target, p.id);
       // Event Horizon: the executed collapses into a singularity.
       if (this.awaken) this.awaken.onExecute(target.pos);
+    } else if (path === "voidfang" && this.awaken && target.kind === "boss") {
+      // ...and a boss, never executed, collapses one at its feet when worn low.
+      this.awaken.onBossBlow(target);
     }
     // Apex. Every draw waits on its rank: a warrior without Apex draws nothing more than before.
     const apex = this.loadout.apex;

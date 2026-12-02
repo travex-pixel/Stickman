@@ -2,7 +2,7 @@ import type { World } from "../engine/World";
 import type { Combatant } from "../entities/types";
 import type { Vec2 } from "../engine/math";
 import { dist } from "../engine/math";
-import { AWAKENINGS, AWAKENING_MAX, type AwakenablePath } from "../data/monarch";
+import { AWAKENINGS, AWAKENING_MAX, AWAKEN_POWER, HORIZON, SUNFIRE, THUNDER, type AwakenablePath } from "../data/monarch";
 import type { SignatureId } from "../data/signatures";
 import { addStatus } from "./statuses";
 import { isHidden } from "./targeting";
@@ -28,39 +28,6 @@ import { INFERNAL_BURN_FRACTION, STORMBLADE_CHAIN_CHANCE, VOIDFANG_EXECUTE_THRES
  * without an awakened path has no runtime (`World.awaken` is null) and fights exactly as before.
  */
 
-/** Damage of the rule at rank 0..5 (rank 1 is the numbers below). */
-export const AWAKEN_POWER: readonly number[] = [0, 1, 1.25, 1.5, 1.8, 2.2];
-
-export const THUNDER = {
-  /** Arcs to a sky bolt at rank 1-2, 3-4, 5. */
-  charge: [5, 5, 5, 4, 4, 3] as readonly number[],
-  power: 6,
-  leaps: 3,
-  falloff: 0.75,
-  range: 150,
-  radius: 40,
-} as const;
-
-export const SUNFIRE = {
-  /** Burns to an eruption at rank 1-2, 3-4, 5. */
-  stacks: [6, 6, 6, 5, 5, 4] as readonly number[],
-  power: 4,
-  radius: 80,
-  /** The eruption's burn on those it strikes: this times the path's own (a share of his attack a second). */
-  burn: 2,
-} as const;
-
-export const HORIZON = {
-  time: 1.6,
-  tick: 0.25,
-  radius: 90,
-  core: 46,
-  pull: 140,
-  /** Its tear, every tick, on every foe within `radius`. */
-  power: 0.8,
-  /** At most this many open at once. */
-  max: 4,
-} as const;
 
 export interface AwakeningLoadout {
   path: AwakenablePath;
@@ -81,8 +48,9 @@ export class AwakeningRuntime {
   charge = 0;
   /** Sunfire's stacks per foe. */
   readonly stacks = new Map<number, number>();
-  /** Event Horizon's open singularities. */
+  /** Event Horizon's open singularities, and when a boss can collapse one again. */
   readonly holes: Singularity[] = [];
+  private bossHoleAt = -Infinity;
 
   constructor(
     readonly world: World,
@@ -199,6 +167,14 @@ export class AwakeningRuntime {
     const caught = this.foesNear(at, HORIZON.radius);
     this.holes.push({ pos: { ...at }, until: w.time + HORIZON.time, next: 0, paired });
     this.send(at, HORIZON.radius, caught, this.holes.length, paired);
+  }
+
+  /** His blade struck a boss (never executed): below `bossBelow`, a singularity opens at its feet. */
+  onBossBlow(boss: Combatant): void {
+    if (this.a.path !== "voidfang" || boss.dead || boss.hp / boss.stats.maxHp >= HORIZON.bossBelow) return;
+    if (this.world.time < this.bossHoleAt) return;
+    this.bossHoleAt = this.world.time + (HORIZON.bossEvery[this.a.rank] ?? 2.5);
+    this.onExecute(boss.pos);
   }
 
   /** Executes `target` for the path (never a boss), opening its singularity. */

@@ -3,7 +3,7 @@ import type { Combatant } from "../entities/types";
 import type { MechanicStep } from "../data/sovereigns";
 import type { Vec2 } from "../engine/math";
 import { ARENA } from "../engine/World";
-import { CROWN_ABILITIES, LEGION_STRIKE_MIN_CROWNED, type CrownAbilityId } from "../data/monarch";
+import { CROWN, CROWN_ABILITIES, CROWN_MIGHT, CROWN_RULE, LEGION, LEGION_STRIKE_MIN_CROWNED, type CrownAbilityId } from "../data/monarch";
 import { addStatus } from "../combat/statuses";
 import { isHidden } from "../combat/targeting";
 import { isSovereign } from "../data/sovereigns";
@@ -20,34 +20,12 @@ import { warriorBlow } from "../bosses/sovereigns";
  * as a Sovereign does (loadout.ts): uncrowned, a late warrior out-hits them by millions to one.
  *
  * Every number below is in the warrior's expected blows (1 = one of his blows) unless it says
- * otherwise, and each crowned ability sends `crown_cast` (warn, strike, end) as a Sovereign's
+ * otherwise (the numbers are in data/monarch.ts), and each crowned ability sends `crown_cast` (warn, strike, end) as a Sovereign's
  * mechanic does. Nothing here exists in a world without a crowned shadow on the field
  * (`World.crowns` is null), so such a world fights exactly as before.
  */
 
-/** The shadow's might at crown 0..3 (a multiple of its Sovereign might; 1 below crown 2). */
-export const CROWN_MIGHT: readonly number[] = [1, 1, 1.25, 1.5];
-/** The crowned rule's strength at crown 0..3 (1 at crown 1; its numbers below are crown 1's). */
-export const CROWN_RULE: readonly number[] = [0, 1, 1.4, 1.8];
 
-export const CROWN = {
-  /** Hall of Blades: for `time` seconds each blow the warrior lands is struck again at `share` of it. */
-  hall: { time: 5, warn: 0.35, share: 0.5, radius: 46 },
-  /** Eye of the Storm: for `time` s, every `every` s, a bolt of `power` blows on each of the `bolts` strongest foes. */
-  storm: { time: 6, warn: 0.5, every: 0.5, bolts: 2, power: 2.5, radius: 260 },
-  /** Black Coronation: foes held `hold` s (never a boss); all take `bonus` more from the army for `time` s. */
-  coronation: { warn: 0.6, hold: 2, time: 6, bonus: 0.25 },
-  /** The King Returns: a second Royal Decree lane of `power` blows; Court `court` a shadow (was 0.03). */
-  king: { power: 4, court: 0.05, half: 22, gap: 44 },
-  /** Warden's Vigil: once a fight a felling blow is taken; the warrior keeps `keep` of his health. */
-  vigil: { keep: 0.3 },
-} as const;
-
-/**
- * The Legion Strike: as the Fury's final cut lands, every deployed shadow cuts its target once,
- * `power` blows each (`crowned` a crowned one, times its crown's might).
- */
-export const LEGION = { power: 1.2, crowned: 3, radius: 60 } as const;
 
 /** A world's crowned rules in play (created only with a crowned shadow on the field). */
 export class CrownRuntime {
