@@ -74,10 +74,10 @@ export function againButton(p: Profile, rk: ReckoningResult): { tier: ReckoningT
   const tier: ReckoningTier = rk.won && rk.unlocked ? rk.unlocked : rk.tier;
   const can = canStartReckoning(p, rk.sovereign, tier);
   if (!can.ok) return { tier, enabled: false, label: can.reason };
-  if (tier !== rk.tier) return { tier, enabled: true, label: `Next tier · ${RECKONING_TIER_DEFS[tier].name}` };
+  if (tier !== rk.tier) return { tier, enabled: true, label: `Next: ${RECKONING_TIER_DEFS[tier].name}` };
   const first = tier > p.modes.reckoning[rk.sovereign].cleared;
   const keys = p.modes.keys.reckoning;
-  return { tier, enabled: true, label: `Again${first ? " · free" : ` · ${keys} key${keys === 1 ? "" : "s"} left`}` };
+  return { tier, enabled: true, label: `Again${first ? " · free" : ` · ${keys} key${keys === 1 ? "" : "s"}`}` };
 }
 
 // ---------------------------------------------------------------------------------------------------

@@ -50,9 +50,10 @@ export function TopBar() {
           {mode === "boss" ? (
             <span className="font-serif text-[20px] leading-[20px] text-[#e58a92]">Boss {stage}</span>
           ) : mode === "reckoning" ? (
-            <span className="font-serif text-[20px] leading-[20px] text-[#e58a92] truncate" data-testid="reckoning-label">
-              <span className="hidden min-[400px]:inline">Reckoning </span>
-              {ROMAN[tier]}
+            // As "Stage 38" is drawn: the word small, the tier in the boss's crimson serif.
+            <span className="flex items-baseline gap-1.5 min-w-0" data-testid="reckoning-label">
+              <span className="t-label text-[#e58a92] truncate hidden min-[360px]:inline">Reckoning</span>
+              <span className="font-serif text-[20px] leading-[20px] text-[#e58a92] shrink-0">{ROMAN[tier]}</span>
             </span>
           ) : (
             <>

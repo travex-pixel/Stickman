@@ -99,7 +99,8 @@ function ReckoningActions({ rk }: { rk: ReckoningResult }) {
       <Button variant="plain" className="shrink-0 px-3" onClick={() => c.returnToCampaign()} data-testid="mode-return">
         Campaign
       </Button>
-      <Button variant="quiet" className="shrink-0 !px-0 w-[52px]" onClick={back} data-testid="reckoning-list" aria-label="Back to the Reckonings">
+      {/* Under 360px the list gives its place to the label (the Rift's row opens it too). */}
+      <Button variant="quiet" className="shrink-0 !px-0 w-[52px] max-[359px]:hidden" onClick={back} data-testid="reckoning-list" aria-label="Back to the Reckonings">
         <Icon name="menu" size={18} />
       </Button>
       <Button variant="primary" className="flex-1 min-w-0" disabled={!enabled} onClick={() => c.startReckoning(rk.sovereign, tier)} data-testid="mode-again" data-tier={tier}>
