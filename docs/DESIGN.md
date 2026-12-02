@@ -1003,6 +1003,10 @@ gate (both phases, its three mechanics) but is sized from the warrior:
 - Blows: a blow of power 1 lands `threat` (0.07 / 0.13 / 0.28) of his health through his defence,
   times `RECKONING_THREAT_SCALE` (Knight 2.0, Titan 1.45, Queen 0.88: at one threat the Knight barely
   scratched the owner and the Queen's eclipse and well felled him; scaled, each asks about the same).
+- Sized as it enters, and resized up (never down) whenever his loadout changes mid-fight
+  (`resizeReckoningBoss`, its share of health kept): gear taken off before FIGHT and put back on in
+  the fight would otherwise face a Sovereign sized for a naked warrior (the owner's Knight, tier I:
+  37% of its health).
 - No essence (the shadow is bound), no loot, no Rift Core chance, no `bestStage`; never in offline
   progress or the forecast; never retried (a loss leaves the defeat and its card until the player
   leaves).
