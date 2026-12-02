@@ -235,6 +235,8 @@ describe("one figure per swing: the echoes fold in", () => {
         calls.push("drop");
       },
       stack: (_x: number, y: number) => y,
+      makeRoom: () => calls.push("room"),
+      mode: "all",
     };
     const noop = () => {};
     const host = {
@@ -291,7 +293,8 @@ describe("one figure per swing: the echoes fold in", () => {
     d.figure(4, 1000, false, {}, 0, 0, 10, 1, 0xffffff, "normal");
     at(d, 0.04);
     d.figure(4, 1200, true, { echo: 1, prismatic: true }, 0, 0, 10, 1, 0xffffff, "crit");
-    expect(calls).toEqual(["hit 1000", "drop"]);
+    // The plain figure goes, and the prismatic one is given room under the cap on figures.
+    expect(calls).toEqual(["hit 1000", "drop", "room"]);
     expect(d.prism.liveCount).toBe(1);
   });
 });
