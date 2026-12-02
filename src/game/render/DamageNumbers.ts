@@ -1,7 +1,7 @@
 import { BitmapText, Container } from "pixi.js";
 import { easeOutCubic } from "./anim/ease";
 import type { DamageNumbersMode } from "../data/monarch";
-import { MAX_FIGURES, MAX_WORDS, ImportanceRef, admits, canMerge, clampInto, fmtDamage, importance, rank, type FigureKind, type ViewBox } from "./clarity";
+import { FIT_SMALL, MAX_FIGURES, MAX_FIGURES_SMALL, MAX_WORDS, ImportanceRef, admits, canMerge, clampInto, fmtDamage, importance, rank, type FigureKind, type ViewBox } from "./clarity";
 
 /** The static numeral cut (Instrument Sans, width 78, weight 700), shipped under public/fonts. */
 export const NUMERAL_FAMILY = "Ascend Numerals";
@@ -270,7 +270,7 @@ export class DamageNumbers {
     const popTime = t.closed ? 0.22 : POP_TIME;
     const pop = t.age < popTime ? popFrom - (popFrom - 1) * easeOutCubic(t.age / popTime) : 1;
     const size = (t.closed ? TALLY_SIZE * 1.2 : TALLY_SIZE) / TALLY_BASE;
-    this.tallyHolder.scale.set((size * pop) / this.zoom);
+    this.tallyHolder.scale.set((size * pop * this.fit) / this.zoom);
     this.tallyText.tint = t.closed && t.age < 0.06 ? 0xffffff : t.color;
     if (t.closed) {
       // Hold, then fade over 0.4s.
@@ -336,6 +336,16 @@ export class DamageNumbers {
     this.zoom = z > 0 ? z : 1;
   }
 
+  /** Share of their designed size the figures show at (a narrow phone shows them smaller, and fewer). */
+  private fit = 1;
+  setFit(k: number): void {
+    this.fit = k > 0 ? k : 1;
+  }
+
+  private get cap(): number {
+    return this.fit < FIT_SMALL ? MAX_FIGURES_SMALL : MAX_FIGURES;
+  }
+
   /** The warrior's drawn box (base px). Numbers never sit over it. */
   setAvoid(minX: number, minY: number, maxX: number, maxY: number): void {
     const a = this.avoidBox;
@@ -389,7 +399,7 @@ export class DamageNumbers {
       n.life = life;
     }
     const d = dir >= 0 ? 1 : -1;
-    const scale = n.size / this.zoom;
+    const scale = (n.size * this.fit) / this.zoom;
     const half = (n.w * scale) / 2;
     const px = x + d * (halfW + half + 4 / this.zoom);
     const py = this.stack(px, y - n.h * scale * 0.2, half, n.h * scale * 0.82);
@@ -576,7 +586,7 @@ export class DamageNumbers {
         low = n;
       }
     }
-    if (live >= MAX_FIGURES && low) {
+    if (live >= this.cap && low) {
       low.active = false;
       low.holder.visible = false;
       this.counters.evicted += 1;
@@ -603,7 +613,7 @@ export class DamageNumbers {
         low = n;
       }
     }
-    if (live >= (word ? MAX_WORDS : MAX_FIGURES) && low) {
+    if (live >= (word ? MAX_WORDS : this.cap) && low) {
       if (imp < lowRank) {
         this.counters.refused += 1;
         return null;
@@ -742,7 +752,7 @@ export class DamageNumbers {
   private applyScale(n: Num): void {
     const pop = n.age < POP_TIME ? POP_FROM - (POP_FROM - 1) * easeOutCubic(n.age / POP_TIME) : 1;
     const bump = n.bump > 0 ? 1 + 0.16 * (n.bump / 0.07) : 1;
-    n.holder.scale.set((n.size * pop * bump) / this.zoom);
+    n.holder.scale.set((n.size * pop * bump * this.fit) / this.zoom);
   }
 
   /** Push a number out of the warrior's box along its drift side (or upward when it has none). */

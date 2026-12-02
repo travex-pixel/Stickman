@@ -14,7 +14,7 @@ import { strikeWindow, swingVariant } from "./rigs/pose";
 import { ELITES } from "../data/elites";
 import { ParticleSystem } from "./Particles";
 import { DamageNumbers, fmtNum } from "./DamageNumbers";
-import { allyDepth, coverShare, fadeTarget, fadedAlpha, ALLY_TRAIL_FADED, FADE_RATE, type Rect } from "./clarity";
+import { fitFor, allyDepth, coverShare, fadeTarget, fadedAlpha, ALLY_TRAIL_FADED, FADE_RATE, type Rect } from "./clarity";
 import type { DamageNumbersMode } from "../data/monarch";
 import { Background, backdropResolution } from "./Background";
 import { destroyTextures, hardCircle, shard, softCircle, spark, vignette } from "./textures";
@@ -166,6 +166,8 @@ const HOLD_SHUDDER_FADE = 0.045;
  * ALLY_HALF_W of it either side.
  */
 const WARRIOR_HALF_W = 0.24;
+/** The band (screen px) at the foot of the field that holds the ability medallions. */
+const MEDALLION_RESERVE = 70;
 const ALLY_HALF_W = 0.26;
 /** A summon's weapon trail at full strength (Trails.acquire). */
 const SUMMON_TRAIL_ALPHA = 0.55;
@@ -688,13 +690,15 @@ export class BattleRenderer implements ImpactHost {
     this.width = w;
     this.height = h;
     // The lower band carries the ability medallions; fighters stand on the ground above them.
-    const reserve = 70;
+    const reserve = MEDALLION_RESERVE;
     this.groundTop = Math.max(h * 0.36, (h - reserve) * 0.46);
     this.groundBottom = h - reserve;
     // Painted larger than the canvas so the zoomed camera stays sharp (capped for memory).
     // Painted larger than the canvas so the zoomed camera stays sharp, under a texture cap.
     const res = backdropResolution(w, h, this.groundTop, BLEED, Math.min(2, window.devicePixelRatio || 1));
     this.background?.layout(w, h, this.groundTop, BLEED, res);
+    this.numbers?.setFit(fitFor(w));
+    this.apex?.prism.setFit(fitFor(w));
     if (this.background) this.trails.setGroundLuminance(this.background.groundLuminance);
     this.flashRect.clear().rect(0, 0, w, h).fill(0xffffff);
     this.flashRect.alpha = 0;
@@ -854,9 +858,11 @@ export class BattleRenderer implements ImpactHost {
     this.syncView();
     this.camera.visible(this.vis);
     // The figures are kept inside this frame's view (set before anything moves them this frame).
-    this.numbers.setBounds(this.vis.minX, this.vis.maxX, this.vis.minY, this.vis.maxY, this.camera.insetBottom);
+    // The band at the foot holds the ability medallions: figures stay above it (and any sheet).
+    const foot = this.camera.insetBottom + MEDALLION_RESERVE;
+    this.numbers.setBounds(this.vis.minX, this.vis.maxX, this.vis.minY, this.vis.maxY, foot);
     this.numbers.setZoom(o.scale);
-    this.apex.prism.setBounds(this.vis.minX, this.vis.maxX, this.vis.minY, this.vis.maxY, this.camera.insetBottom);
+    this.apex.prism.setBounds(this.vis.minX, this.vis.maxX, this.vis.minY, this.vis.maxY, foot);
     this.apex.prism.setZoom(o.scale);
     this.numbers.extraLive = this.apex.prism.liveCount;
     this.background?.setCamera((this.camera.cx - this.width / 2) / Math.max(1, this.width / 2));

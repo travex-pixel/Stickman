@@ -32,7 +32,7 @@ vi.mock("pixi.js", async (orig) => {
 
 import { DamageNumbers, fmtNum } from "../../src/game/render/DamageNumbers";
 import { PrismNumbers } from "../../src/game/render/apex/PrismNumbers";
-import { ALLY_FADED_ALPHA, COVER_FULL, EDGE_MARGIN, ImportanceRef, MAX_FIGURES, MAX_WORDS, MERGE_WINDOW, SIZE_MAX, SIZE_MIN, TOP_MARGIN, admits, allyDepth, canMerge, clampInto, coverShare, fadeTarget, fadedAlpha, fmtDamage } from "../../src/game/render/clarity";
+import { ALLY_FADED_ALPHA, COVER_FULL, EDGE_MARGIN, MAX_FIGURES_SMALL, fitFor, ImportanceRef, MAX_FIGURES, MAX_WORDS, MERGE_WINDOW, SIZE_MAX, SIZE_MIN, TOP_MARGIN, admits, allyDepth, canMerge, clampInto, coverShare, fadeTarget, fadedAlpha, fmtDamage } from "../../src/game/render/clarity";
 import { DAMAGE_NUMBER_MODES } from "../../src/game/data/monarch";
 
 interface Slot {
@@ -247,6 +247,19 @@ describe("the cap on figures", () => {
     for (let i = 0; i < MAX_FIGURES; i++) blow(n, 200 + i, 5000, "crit");
     expect(blow(n, 300, 1, "normal")).toBe(-1);
     expect(n.counters.refused).toBe(before + 1);
+  });
+});
+
+describe("a narrow phone", () => {
+  it("shows figures smaller (down to 0.8 at 320 px) and fewer at once", () => {
+    expect(fitFor(412)).toBe(1);
+    expect(fitFor(430)).toBe(1);
+    expect(fitFor(360)).toBeCloseTo(360 / 412, 6);
+    expect(fitFor(320)).toBe(0.8);
+    const n = new DamageNumbers(32);
+    n.setFit(fitFor(320));
+    for (let i = 0; i < 20; i++) blow(n, i, 1000);
+    expect(figures(n).length).toBe(MAX_FIGURES_SMALL);
   });
 });
 

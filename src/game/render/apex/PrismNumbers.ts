@@ -145,6 +145,12 @@ export class PrismNumbers {
     this.zoom = z > 0 ? z : 1;
   }
 
+  /** Share of its designed size the figure shows at (smaller on a narrow phone). */
+  private fit = 1;
+  setFit(k: number): void {
+    this.fit = k > 0 ? k : 1;
+  }
+
   /** The visible view (base px) and the screen px a sheet covers at its foot: figures stay inside. */
   setBounds(minX: number, maxX: number, minY = -Infinity, maxY = Infinity, insetBottom = 0): void {
     const v = this.view;
@@ -207,7 +213,7 @@ export class PrismNumbers {
     f.hue = Math.random();
     this.layout(f, value, mark);
     const d = dir >= 0 ? 1 : -1;
-    const s = (PRISM_SIZE / ATLAS) / this.zoom;
+    const s = ((PRISM_SIZE / ATLAS) * this.fit) / this.zoom;
     const half = (f.width * s) / 2;
     const px = x + d * (halfW + half + 6 / this.zoom);
     const py = y - 14 / this.zoom;
@@ -286,7 +292,7 @@ export class PrismNumbers {
   private apply(f: Fig): void {
     const pop = f.age < POP_TIME ? POP_FROM - (POP_FROM - 1) * easeOutCubic(f.age / POP_TIME) : 1;
     const bump = f.bump > 0 ? 1 + 0.12 * (f.bump / 0.09) : 1;
-    const s = ((PRISM_SIZE / ATLAS) * pop * bump) / this.zoom;
+    const s = ((PRISM_SIZE / ATLAS) * pop * bump * this.fit) / this.zoom;
     f.holder.scale.set(s);
     if (this.view.maxX > this.view.minX) {
       // The glyphs inside the view with a margin (the soft bloom behind them may spill).

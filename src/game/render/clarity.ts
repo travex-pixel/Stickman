@@ -146,6 +146,20 @@ export class ImportanceRef {
  */
 export const MAX_FIGURES = 8;
 export const MAX_WORDS = 4;
+/** On a narrow phone (figures fitted below FIT_SMALL of their size) fewer figures share the view. */
+export const MAX_FIGURES_SMALL = 6;
+export const FIT_SMALL = 0.9;
+
+/**
+ * Figures are designed at their size on a 412 px wide view; a narrower one shows them smaller, by
+ * the width's share, down to FIT_MIN (a 320 px phone: 0.8).
+ */
+export const FIT_WIDTH = 412;
+export const FIT_MIN = 0.8;
+export function fitFor(width: number): number {
+  const k = width / FIT_WIDTH;
+  return k < FIT_MIN ? FIT_MIN : k > 1 ? 1 : k;
+}
 
 /** A live figure's standing for the cap: higher stays. */
 export function rank(importance: number, age: number, life: number): number {
