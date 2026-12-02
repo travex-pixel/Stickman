@@ -133,7 +133,7 @@ export const AWAKENABLE_PATHS: readonly AwakenablePath[] = ["stormblade", "infer
 export const AWAKENING_MAX = 5;
 
 /** Rift Cores to raise the path's awakening from `rank` to `rank + 1` (provisional). */
-export const AWAKENING_COSTS: readonly number[] = [5, 7, 9, 12, 14];
+export const AWAKENING_COSTS: readonly number[] = [6, 8, 10, 13, 16];
 
 /** The stage (best ever) from which a chosen path can awaken. */
 export const AWAKENING_UNLOCK_STAGE = 61;
@@ -201,7 +201,7 @@ export const CROWN_RULE: readonly number[] = [0, 1, 1.4, 1.8];
 
 export const CROWN = {
   /** Hall of Blades: for `time` seconds each blow the warrior lands is struck again at `share` of it. */
-  hall: { time: 5, warn: 0.35, share: 1, radius: 46 },
+  hall: { time: 5, warn: 0.35, share: 1.5, radius: 46 },
   /** Eye of the Storm: for `time` s, every `every` s, a bolt of `power` blows on each of the `bolts` strongest foes. */
   storm: { time: 6, warn: 0.5, every: 0.5, bolts: 2, power: 3, radius: 260 },
   /** Black Coronation: foes held `hold` s (never a boss); all take `bonus` more from the army for `time` s. */

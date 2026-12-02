@@ -982,6 +982,251 @@ stages 2 to 60, farming and the farm modes at 61 to 96, boss, Hunt and Trial at 
 to 99, Trials at 66, 75 and 90, offline progress at 38, 66 and 90, the boss forecast at 36 to 87;
 three seeds each. All 1,895 match to the bit. `tests/unit/balance.test.ts` is unchanged.
 
+## The Monarch update
+
+Three late-game systems on top of the bound Sovereigns (contract: `data/monarch.ts` for ids, words and
+every tuned number; `progression/monarch.ts` for the menus' rules; save v16). Nothing of them exists
+in a world without a crowned shadow, an awakened path or a Reckoning under way (`World.crowns`,
+`World.awaken` and `World.reckoning` are null), and such a world fights exactly as before (below).
+
+### Reckonings (`bosses/reckoning.ts`, mode "reckoning")
+
+A bound Sovereign's rematch. `startReckoning(sov, tier)` checks `canStartReckoning`, closes modals and
+starts the World at the Sovereign's own gate stage (66, 75, 90: its region and arena; the renderer
+keys the arena off the boss) with `reckoning: { sovereign, tier, crowns }`. The World sends
+`reckoning_start` as it is made, then the boss's own `boss_intro`. The Sovereign fights as at its
+gate (both phases, its three mechanics) but is sized from the warrior:
+
+- Health: his expected damage a second (`reckoningDps`: attack, speed, crits, Apex, signature skills;
+  not his army, crowns or awakening, so those still shorten it) x `RECKONING_HP_PER_DPS` (2.2) x the
+  tier's `targetSeconds` (60 / 75 / 90).
+- Blows: a blow of power 1 lands `threat` (0.07 / 0.13 / 0.28) of his health through his defence,
+  times `RECKONING_THREAT_SCALE` (Knight 2.0, Titan 1.45, Queen 0.88: at one threat the Knight barely
+  scratched the owner and the Queen's eclipse and well felled him; scaled, each asks about the same).
+- No essence (the shadow is bound), no loot, no Rift Core chance, no `bestStage`; never in offline
+  progress or the forecast; never retried (a loss leaves the defeat and its card until the player
+  leaves).
+
+**Answers stagger.** `answerMechanic` (called where each answer happens): the mirror shattered by a
+dash, the split's images all struck down, every rod of one planting felled before any charges, a
+chain that found no second ally, a tide or an eclipse that struck no one (a dodge counts), a well
+whose core caught no one, the court cut down. The Sovereign's mechanic in flight ends, it staggers
+for `RECKONING_STAGGER_SECONDS` (3) taking `RECKONING_STAGGER_MULT` (x1.75) from every blow, and
+`boss_stagger` is sent. All eight count: AUTO finds the part answers (rods, court, images) nearly
+every time and the others rarely; a hands-on player adds the mirror (the Knight) and more chains,
+tides, wells and eclipses. Staggers by answer over all 72 owner fights: AUTO split 64, rods 162,
+chain 6, tide 3, court 150, well 11, eclipse 3; hands-on mirror 128, split 54, rods 171, chain 29,
+tide 6, court 151, well 13, eclipse 15.
+
+**Result.** The win sends `reckoning_end { won, seconds (the fight proper, from the entrance's end),
+crowns }`, the fall the same with `won: false, crowns: 0`. The controller pays on the result card
+(`mode_result` with `reckoning: ReckoningResult`): a first clear of a tier spends no key and pays
+`firstClearCrowns` (6 / 10 / 16), opening the next tier; a repeat pays `repeatCrowns` (2 / 3 / 4) and
+spends one of the 3 daily keys on the win (a lost repeat costs nothing; a repeat needs a key to
+start). Best times per tier are kept.
+
+**Measured** (`scratchpad/monarch/engine/tools/reck.test.ts`; AUTO, eight seeds; the owner's save
+with Void Collapse, Shadow Storm and Death Parade at rank 5 and the three Sovereigns bound on the
+bench, as deployed; "with its own shadow": the Sovereign's shadow fielded first; the simulator's save
++190 levels, which just beats gate 66, with the Knight bound; the hands-on player dashes marked
+mechanics and through the mirror, taps parts and images, and sends the army at them). Wins, and the
+won fights' mean time:
+
+| Sovereign | Tier | Owner AUTO | Owner with its own shadow, AUTO | Owner, hands-on | Simulator, AUTO | Simulator, hands-on |
+| --- | --- | --- | --- | --- | --- | --- |
+| Mirror Knight | I | 8/8, 74.7 s | 8/8, 70.1 s | 8/8, 56.0 s | 8/8, 78.5 s | 8/8, 58.7 s |
+| Mirror Knight | II | 8/8, 93.3 s | 8/8, 90.9 s | 8/8, 71.7 s | 0/8 | 8/8, 74.8 s |
+| Mirror Knight | III | 7/8, 115.7 s | 7/8, 109.6 s | 8/8, 85.9 s | 0/8 | 3/8, 92.2 s |
+| Storm Titan | I | 8/8, 67.7 s | 8/8, 61.4 s | 8/8, 71.5 s | 8/8, 73.7 s | 8/8, 74.0 s |
+| Storm Titan | II | 8/8, 83.5 s | 8/8, 80.7 s | 8/8, 88.9 s | 5/8, 94.2 s | 8/8, 93.2 s |
+| Storm Titan | III | 5/8, 102.5 s | 6/8, 99.0 s | 8/8, 109.7 s | 1/8 | 6/8, 115.4 s |
+| Void Queen | I | 8/8, 76.3 s | 8/8, 63.0 s | 8/8, 76.4 s | 8/8, 86.5 s | 8/8, 84.7 s |
+| Void Queen | II | 8/8, 97.7 s | 8/8, 82.5 s | 8/8, 97.0 s | 6/8, 108.2 s | 8/8, 111.5 s |
+| Void Queen | III | 7/8, 115.3 s | 6/8, 106.4 s | 8/8, 118.8 s | 1/8 | 2/8, 130.0 s |
+
+Tier I: the owner in 62 to 76 s, the simulator's save always. Tier II: the owner always. Tier III: a
+real fight on AUTO (5 to 7 in 8; a loss is a fall, mostly to a phase-2 burst), won every time by a
+hands-on owner. A synthetic warrior with no gear and no Sovereign fielded (the unit tests' kind) has
+none of a real save's sustain and loses tier I; with the Sovereign's own shadow fielded it wins.
+Threat was found by sweeping: at tier III 0.15 (the contract's) the owner never lost; 0.22 to 0.32
+moved the Queen from 4/4 to 0/4 unscaled, hence the per-Sovereign scale.
+
+### Crowning and the Legion Strike (`summons/crowns.ts`)
+
+`SummonInstance.crown` (1 to 3) goes to the field as `summon.crown`; a crowned King or Warden is
+fielded with a Sovereign's endurance (`sovereignEndurance`). Crown 1 is the rule; crowns 2 and 3
+multiply the rule by `CROWN_RULE` (1, 1.4, 1.8) and the shadow's might by `CROWN_MIGHT` (1, 1.25,
+1.5: a Sovereign's whole kit, a King's Decree, a Warden's Verdict, the Legion cut). A crowned King or
+Warden also strikes with a Sovereign's might (its kit reckoned in the warrior's expected blow): an
+uncrowned one is a millionth of a late fight.
+
+- **Hall of Blades** (Knight, 18 s): for 5 s each blow the warrior lands (ordinary, echoes, the
+  Fury's cut) is struck again by a mirror image at 150% of it (210%, 270%), from the Knight.
+  `crown_cast` warn, a strike per mirror blow (`index` counts them, `targetIds` the foe), end.
+- **Eye of the Storm** (Titan, 20 s): for 6 s, every 0.5 s, a bolt of 3 blows (x might) on each of
+  the 2 strongest foes, the boss first; a strike per volley (index 1 to 12), then end.
+- **Black Coronation** (Queen, 22 s): every foe but a boss stunned 2 s; every blow from the warrior
+  and the army lands +25% (35%, 45%) for 6 s. warn, strike (`targetIds` the field), end.
+- **The King Returns** (standing): his Decree's second lane (the most crowded one 44 or more from
+  the first) for 4 blows; Court 5% a shadow (7%, 9%; it was 3%). One strike as the second lane falls.
+- **Warden's Vigil** (standing): once a fight (a farming cycle counts as one), a blow that would fell
+  the warrior is taken; he keeps 30% of his health (42%, 54%). One strike when it answers.
+
+The Sovereigns cast their fourth ability from their AI on its own clock (first ready 5 s in), before
+their other actives, AUTO or not, as their actives are. **The Legion Strike**: with a crowned shadow
+fielded, after the Fury's final strike lands, `legion_strike` (every deployed shadow, the crowned
+ones, the final cut's target), then each shadow's cut: 1.2 of the warrior's blows, 2 a crowned one
+(x its might); none if the Fury ended early on an empty field.
+
+**Measured** (`tools/crowns.test.ts`: the owner's save, the shadow in front at the strongest's level,
+all three Sovereigns bound so their Codex counts alike; boss fights the forecast's own, 150 s, six
+seeds; farming 84, three seeds of 90 s; the climb: forecast wins in 3 of 4 from gate 63). Damage a
+second against the same shadow uncrowned:
+
+| Shadow | Gate 87: time (x damage), crown 0 / 1 / 3 | Gate 81 x damage, crown 1 / 3 | Its share of the damage, farming 84, crown 0 / 1 / 3 | Crowned casts a minute (gates) | Last gate the climb wins, crown 0 / 1 / 3 |
+| --- | --- | --- | --- | --- | --- |
+| Mirror Knight | 137.9 s / 128.4 s (x1.07) / 114.5 s (x1.18) | x1.05 / x1.24 | 28% / 31% / 40% | 2.3 to 3.1 | 87 / 87 / 87 |
+| Storm Titan | 143.4 s / 131.8 s (x1.08) / 114.9 s (x1.23) | x1.06 / x1.27 | 16% / 20% / 35% | 2.1 to 3.1 | 87 / 87 / 87 |
+| Void Queen | 140.4 s / 125.3 s (x1.13) / 112.0 s (x1.23) | x1.16 / x1.22 | 10% / 11% / 14% | 1.9 to 2.9 | 87 / 87 / 87 |
+| Crownless King | lost (13% left) / lost (3% left, x1.13) / 4 of 6 won (x1.18) | x1.12 / x1.20 | 0% / 2% / 6% | (standing) | 84 / 84 / 87 |
+| Hollow Warden | lost (14%) / lost (7%, x1.08) / lost (5%, x1.10) | x1.10 / x1.10 | 0% / 2% / 3% | (standing; never needed by this owner) | 84 / 84 / 84 |
+| All five fielded | 98.6 s / 65.2 s (x1.49) / 40.3 s (x2.37) | x1.58 / x2.68 | | | 87 / 90 / 93 |
+
+At gate 90 (the owner's wall) a single crown 3 takes the boss from 40% left to 21 to 28%; the whole
+army crowned wins it. **The Legion Strike's share of a Fury** (its cuts against the Fury's own damage
+on that target): one crowned shadow 11 to 22% in gates, 19 to 29% farming; all five crowned 32 to
+34% (crown 1), 45 to 46% (crown 3). Its cuts are the largest single numbers of a fight; it is about
+as frequent as the Fury (13 to 14 a minute in gates).
+
+### Path Awakening (`combat/awakening.ts`)
+
+The chosen path's rank (`player.awakening[path]`, bought with Rift Cores from stage 61) goes to the
+field as `loadout.awakening { path, rank, paired }` (`paired`: the paired signature skill equipped).
+Rank 1 is the rule (and the path's colour, the renderer's); ranks multiply its damage by
+`AWAKEN_POWER` (1, 1.15, 1.3, 1.45, 1.6) and lower its build-up at ranks 3 and 5. Every power is in
+the warrior's attack (his blow, with his crits); its hits charge no energy. `path_proc` (`stacks`: the
+build-up it fired at; `paired`: it came through the pairing) goes before its hits.
+
+- **Thunderhead** (Stormblade): every arc the path throws (a 25% roll on a basic blow; an arc that
+  finds no second foe still counts, on its own target) builds a charge; at 5 (4 from rank 3, 3 at
+  5) a sky bolt of 6 blows falls on the arc's target and leaps to 3 more within 150 (x0.75 each).
+  Paired with Shadow Storm: each blade that lands rolls the path's arc too (0.6 to a foe within 160),
+  which builds the charge.
+- **Sunfire** (Infernal): each blow's burn is a stack on its foe; at 6 (5, 4) the foe erupts: 2.5
+  blows to every foe within 80 and a burn twice the path's. Paired with King's Judgement: every foe it
+  strikes is set at full stacks and erupts.
+- **Event Horizon** (Voidfang): a foe the path executes opens a singularity for 1.6 s (at most four):
+  foes within 90 are drawn in (never a boss or a fixed part), and every 0.25 s it tears 1.5 blows
+  from each; one it leaves under the execute threshold is executed in turn (another singularity).
+  A boss is never executed: below half its health his blade opens one at its feet every 2.5 s (2 s
+  from rank 3, 1.5 s at 5), so the awakening counts at a gate. Paired with Void Collapse: the
+  collapse executes what it strikes below the threshold (bosses excepted).
+
+**Measured** (`tools/paths.test.ts`; the owner's save with each path; farming 84, three seeds of
+240 s; the next gate, 87, six seeds of the forecast's 150 s; boss damage against rank 0 of the same
+path):
+
+| Path | Rank | Farming 84: a cycle, kills a minute | Procs a minute, farming / gate (paired) | Gate 87: boss left (wins), x damage |
+| --- | --- | --- | --- | --- |
+| Stormblade | 0 | 33.0 s, 65.6 | - | 36.4% (0/6) |
+| Stormblade | 1 | 32.1 s, 67.4 | 5.7 / 13.7 (0.4 / 1.6) | 27.4% (0/6), x1.15 |
+| Stormblade | 5 | 32.4 s, 67.0 | 8.7 / 23.1 (0.8 / 2.7) | 7.6% (0/6), x1.50 |
+| Infernal | 0 | 32.2 s, 66.5 | - | 32.2% (0/6) |
+| Infernal | 1 | 32.1 s, 67.2 | 4.1 / 40.5 | 24.3% (0/6), x1.13 |
+| Infernal | 5 | 32.0 s, 68.0 | 9.3 / 60.5 | 6.5% (0/6), x1.42 |
+| Voidfang | 0 | 32.8 s, 66.3 | - | 24.9% (0/6) |
+| Voidfang | 1 | 33.3 s, 67.0 | 15.8 / 6.7 (0.2 / 0.1) | 15.3% (0/6), x1.11 |
+| Voidfang | 5 | 32.0 s, 68.7 | 14.1 / 9.1 (0.4 / 0) | 4.6% (2/6), x1.25 |
+
+Farming at 84 is bound by how fast foes come (a cycle 32 to 33 s, 65 to 69 kills a minute whatever
+the path), so awakening shows in boss fights. With King's Judgement equipped Sunfire's pairing fires
+0.4 (farming) to 2.2 (gate) times a minute. Before Event Horizon's boss rule, Voidfang's awakening
+added nothing at a gate (x1.00 to 1.01 at ranks 1 and 5).
+
+### Power
+
+`monarchDamageMult` (a new Power source, "monarch"; the menus' row is a plain one until they dress
+it): each fielded crowned shadow x(1 + 0.09 / 0.14 / 0.19 at crown 1 / 2 / 3), times (1 + 0.13, 0.19,
+0.25, 0.31, 0.38 at awakening rank 1 to 5). Measured, a single crown adds x1.05 to x1.16 (crown 1)
+and x1.10 to x1.27 (crown 3) to boss damage; all five x1.49 to 1.58 and x2.37 to 2.68 (the model:
+x1.54, x2.39); awakening x1.11 to x1.15 (rank 1), x1.25 to x1.50 (rank 5).
+
+### Income and pacing
+
+**Rift Cores, measured** (`tools/income.test.ts` and the rules): first clears pay the gate's depth
+(the owner's re-climb from 38 to 84 after his ascension: 40 cores; each new gate past 84, 3);
+three Hunts a day at 20% a core (0.6); the dailies' bonus (1 a day); the weeklies (about 2.4 a week
+of the three offered); the Tyrant's tiers (1 to 3 cores from tier 3; about 4 a week for tiers up to
+5). Steady: about 2.5 a day, 4 with a new gate every other day. **Refining** shards is the other
+faucet: farming pays 309 to 549 shards an hour (stages 84 to 38; 12 to 22 cores refined), and the
+owner's save banks 14,800 spare shards (590 cores) he has never refined. Prices assume he keeps not
+refining; a player who refines can buy every rank at once.
+
+**Crowns**: Reckonings only (no other source): 32 in first clears per Sovereign, then 3 keys a day of
+repeats (12 a day at tier III; a lost repeat spends no key).
+
+**Pacing** (`scratchpad/monarch/engine/pacing/pacing.py`; AUTO, a few sessions a day; the owner
+re-climbs to 84 on day 1 and binds the Knight and the Titan there; the Queen beyond gate 90 on day
+5; tier III first clears on the day each is bound, retried free):
+
+| Goal | Cost | Day |
+| --- | --- | --- |
+| First crown | 10 Crowns | day 1 (the first two first clears pay 16) |
+| One shadow fully crowned | 54 | day 1 (two Sovereigns' first clears at once; day 2 with one at a time) |
+| All five crowned | 270 | day 15 |
+| Awakening rank 1 | 6 Rift Cores | day 1 (three gates into the re-climb) |
+| Awakening rank 5 | 53 | day 4 (day 6 if no new gate falls; day 14 for a player with no re-climb to make) |
+
+Crown costs 10 / 18 / 26; awakening 6 / 8 / 10 / 13 / 16. The two-week goal (all five) and the
+first-day crown set the crown prices; "a few days" for one full crown does not fit an owner who binds
+two Sovereigns on day 1 (their first clears pay 64 at once).
+
+### Events as sent
+
+- `reckoning_start { defId, tier }`: in the World's constructor, before the warrior's `spawn` (so
+  first in the run's first batch); `boss_intro` follows 0.9 s later.
+- `reckoning_end { defId, tier, won, seconds, crowns }`: on the win right after `stage_cleared`; on
+  the fall right after `player_defeated`. `crowns` is what the controller pays (first-clear or repeat).
+- `boss_stagger { id, defId, mech, duration: 3, pos }`: after the answer's own `boss_mechanic end`
+  (or, for rods, after the last rod's `end`); a `shake` follows.
+- `crown_cast`: `id` the shadow; `pos` the warrior (Hall), the field's middle (Eye), the Queen
+  (Coronation), the second lane's middle (King), the warrior (Vigil). Hall sends no strike at the
+  start: each mirror blow is a strike (`index` from 1); Eye's strikes are its volleys; standing rules
+  send one strike only. The Sovereign's fourth ability also sends `summon_ability` with its name.
+- `legion_strike { ids, crowned, targetId, pos }`: after the Fury's final strike's own hits and
+  before the shadows' cuts (each a `hit` from the shadow, element `soul`).
+- `path_proc`: `sourceId` the warrior; `stacks` the charge or stacks it fired at (Event Horizon: the
+  singularities open); `paired` true only when the pairing set it off. Thunderhead also sends
+  `chain` events (the bolt from the sky and each leap), Sunfire a `hazard` (fire, 0.4 s).
+
+### Nothing else changed
+
+A digest harness (`scratchpad/monarch/engine/ident/ident.test.ts`, the Sovereigns' harness widened)
+run on the contract commit and on this code compares every event, loot drop, half-second snapshot,
+the RNG's next draw, the clock, phase and kills: the owner's save, with four signature skills and the
+crown, with manual dashes and taps, the simulator's save, a new player, an army with the three
+Sovereigns, the King and the Warden fielded uncrowned, and each weapon path chosen and dormant with
+signature skills; every mode at stages 2 to 60, farming and the farm modes at 61 to 96, boss, Hunt
+and Trial at the gates (the Sovereign gates and Hunts with the army), offline progress at 38, 66 and
+90, the forecast at 36 to 87; three seeds each. All 2,223 digests match to the bit. A sweep (every stage 1 to 60 farmed,
+every non-Sovereign gate 3 to 150, offline at 61 to 105, three warriors): all 327 match.
+`tests/unit/balance.test.ts` is unchanged.
+
+### For the renderer and the menus
+
+- `World.reckoning` (null outside one), `World.reckoningSeconds`, `World.staggerUntil`; the boss
+  stands in `stagger` state through a stagger. `World.crowns.hallUntil / coronationUntil` (the
+  mirrors ringing the warrior, the field kneeling), `World.awaken.holes` (Event Horizon's open
+  singularities, with `pos` and `until`), `World.awaken.charge` and `.stacks`, `loadout.awakening`
+  (colour every blow at rank 1+), `summon.crown` on a fielded shadow (the crowned form).
+- `Modal mode_result.reckoning: ReckoningResult` (sovereign, tier, won, seconds, best, newBest,
+  crowns, keySpent, unlocked). Its "Again" button still calls `startMode("reckoning")`, which refuses:
+  the menus should call `startReckoning` there.
+- `crownStepText`, `crownRuleText`, `awakeningStepText`, `awakeningRuleText`, `legionStrikeText`,
+  `legionStrikeReady`, `monarchDamageMult`, `CROWN_POWER_SHARE`, `AWAKEN_POWER_SHARE`.
+- In a Reckoning the HUD shows the mode pill ("Reckoning", Leave) and the boss bar; the quest pill is
+  not hidden as it is in a boss fight (BattleOverlays' `fighting` names boss and hunt only).
+
 ## Studio review, round 3 (the always-on loop)
 
 Three independent reviewers (combat, summoning and creative; mobile UX, hostile player and

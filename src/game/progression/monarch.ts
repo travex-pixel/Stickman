@@ -191,8 +191,8 @@ export function legionStrikeText(): string {
  * update": the owner's save, boss fights on AUTO): Power counts them by this multiplier, as it counts
  * signature skills. 1 with nothing crowned or awakened.
  */
-export const CROWN_POWER_SHARE: readonly number[] = [0, 0.1, 0.14, 0.18];
-export const AWAKEN_POWER_SHARE: readonly number[] = [0, 0.12, 0.17, 0.22, 0.28, 0.34];
+export const CROWN_POWER_SHARE: readonly number[] = [0, 0.09, 0.14, 0.19];
+export const AWAKEN_POWER_SHARE: readonly number[] = [0, 0.13, 0.19, 0.25, 0.31, 0.38];
 
 export function monarchDamageMult(p: Profile): number {
   let m = 1;
