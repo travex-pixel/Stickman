@@ -3,7 +3,7 @@
  * voices in a sliding window of real time, so a fight at 2x speed with an army thins out instead
  * of smearing into a wall. The warrior's own hits always win: the army's blows give way to them.
  */
-export type SfxCategory = "swing" | "hit" | "crit" | "army" | "kill" | "ability" | "fury" | "event" | "ui" | "echo" | "prism" | "storm" | "sig" | "sig_hit" | "sov";
+export type SfxCategory = "swing" | "hit" | "crit" | "army" | "kill" | "ability" | "fury" | "event" | "ui" | "echo" | "prism" | "storm" | "sig" | "sig_hit" | "sov" | "monarch" | "path";
 
 export interface Budget {
   /** Voices the category may start in any `windowMs` of real time. */
@@ -28,6 +28,10 @@ export const BUDGETS: Partial<Record<SfxCategory, Budget>> = {
   sig_hit: { max: 3, windowMs: 400 },
   // Rift Sovereigns: a mechanic's moments (three rods striking at once sound as one or two).
   sov: { max: 3, windowMs: 600 },
+  // The Monarch update: the crowned abilities' moments (a mirror blow, a volley) and the awakened
+  // paths' procs, a few a second at most.
+  monarch: { max: 3, windowMs: 600 },
+  path: { max: 2, windowMs: 600 },
 };
 
 export const REDUCED_BUDGETS: Partial<Record<SfxCategory, Budget>> = {
@@ -42,6 +46,8 @@ export const REDUCED_BUDGETS: Partial<Record<SfxCategory, Budget>> = {
   sig: { max: 2, windowMs: 700 },
   sig_hit: { max: 2, windowMs: 500 },
   sov: { max: 2, windowMs: 700 },
+  monarch: { max: 2, windowMs: 700 },
+  path: { max: 1, windowMs: 700 },
 };
 
 /** The army is silent this long after one of the warrior's blows (ms), and counts against his impacts. */

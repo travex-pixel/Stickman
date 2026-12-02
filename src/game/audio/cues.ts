@@ -4,6 +4,7 @@ import type { SignatureBeat, SynergyId } from "../data/signatures";
 import type { SfxName } from "./synth";
 import type { SfxCategory } from "./mix";
 import type { MechanicStep, SovereignMechanic } from "../data/sovereigns";
+import type { AwakeningRuleId, CrownAbilityId } from "../data/monarch";
 
 /** One sound to try to play. If the mix budget turns it down, `fallback` is tried instead. */
 export interface Cue {
@@ -251,6 +252,24 @@ export class SoundCues {
         case "summon_ability":
           out.push({ name: "command", category: "event", volume: 0.3, rate: 0.6, minInterval: 300 });
           break;
+        case "reckoning_start":
+          out.push(reckoningCue(e.tier));
+          break;
+        case "boss_stagger":
+          out.push(staggerCue(e.defId));
+          break;
+        case "crown_cast": {
+          const c = crownCue(e.ability, e.step);
+          if (c) out.push(c);
+          break;
+        }
+        case "legion_strike":
+          out.push(legionCue(e.ids.length));
+          break;
+        case "path_proc":
+          out.push(pathCue(e.rule));
+          if (e.paired) out.push({ name: "path_paired", category: "path", volume: 0.3, rate: 1, minInterval: 200, voice: "path_paired" });
+          break;
         default:
           break;
       }
@@ -344,4 +363,46 @@ const SYNERGY_STEP: Record<SynergyId, number> = { gravity_feast: 0, hunters_para
 
 export function sigSynergyCue(s: SynergyId): Cue {
   return { name: "sig_synergy", category: "event", volume: 0.6, rate: semitoneRate(SYNERGY_STEP[s]), minInterval: 200, voice: "synergy" };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The Monarch update
+
+/** A Reckoning's toll: a step of D minor lower for each tier (I, II, III). */
+export function reckoningCue(tier: number): Cue {
+  return { name: "mon_reckoning", category: "event", volume: 0.8, rate: semitoneRate([0, -2, -4][Math.max(0, Math.min(2, tier - 1))]!), minInterval: 1000 };
+}
+
+/** A stagger, in its Sovereign's language (glass, storm, void): always heard, the reward. */
+export function staggerCue(defId: string): Cue {
+  const name: SfxName = defId === "storm_titan" ? "mon_stagger_storm" : defId === "void_queen" ? "mon_stagger_void" : "mon_stagger_glass";
+  return { name, category: "event", volume: 0.95, rate: 1, minInterval: 300, voice: "mon_stagger" };
+}
+
+const CROWN_CUES: Partial<Record<`${CrownAbilityId}:${MechanicStep}`, Cue>> = {
+  "hall_of_blades:warn": { name: "mon_hall", category: "monarch", volume: 0.6, rate: 1, minInterval: 400 },
+  "hall_of_blades:strike": { name: "mon_mirror_cut", category: "monarch", volume: 0.3, rate: 1, minInterval: 90, voice: "mon_mirror_cut" },
+  "eye_of_the_storm:warn": { name: "mon_eye", category: "monarch", volume: 0.65, rate: 1, minInterval: 400 },
+  "eye_of_the_storm:strike": { name: "mon_volley", category: "monarch", volume: 0.42, rate: 1, minInterval: 200, voice: "mon_volley" },
+  "black_coronation:strike": { name: "mon_coronation", category: "monarch", volume: 0.8, rate: 1, minInterval: 400 },
+  "kings_return:strike": { name: "mon_decree", category: "monarch", volume: 0.7, rate: 1, minInterval: 300 },
+  // The oath's save is a moment that must be heard whatever else is sounding.
+  "wardens_vigil:strike": { name: "mon_vigil", category: "event", volume: 1, rate: 1, minInterval: 400 },
+};
+
+/** A crowned ability's moment (null: the moment rides on another's). */
+export function crownCue(ability: CrownAbilityId, step: MechanicStep): Cue | null {
+  return CROWN_CUES[`${ability}:${step}`] ?? null;
+}
+
+/** The Legion Strike: the biggest sound of a fight, a little fuller with each shadow in it. */
+export function legionCue(shadows: number): Cue {
+  return { name: "mon_legion", category: "event", volume: Math.min(1, 0.72 + 0.045 * Math.min(6, shadows)), rate: 1, minInterval: 400, voice: "mon_legion" };
+}
+
+const PATH_CUE: Record<AwakeningRuleId, SfxName> = { thunderhead: "path_thunder", sunfire: "path_sunfire", event_horizon: "path_horizon" };
+
+/** An awakened path's proc (budgeted with the others: a gate can bring one a second). */
+export function pathCue(rule: AwakeningRuleId): Cue {
+  return { name: PATH_CUE[rule], category: "path", volume: rule === "thunderhead" ? 0.5 : 0.45, rate: 1, minInterval: 150, voice: PATH_CUE[rule] };
 }

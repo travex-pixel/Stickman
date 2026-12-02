@@ -92,7 +92,25 @@ export type SfxName =
   | "sov_well"
   | "sov_court"
   | "sov_eclipse"
-  | "sov_eclipse_strike";
+  | "sov_eclipse_strike"
+  // The Monarch update: a Reckoning's toll, a stagger in each Sovereign's language, each crowned
+  // ability, the Legion Strike, and the awakened paths' procs (the frequent ones at a fixed pitch).
+  | "mon_reckoning"
+  | "mon_stagger_glass"
+  | "mon_stagger_storm"
+  | "mon_stagger_void"
+  | "mon_hall"
+  | "mon_mirror_cut"
+  | "mon_eye"
+  | "mon_volley"
+  | "mon_coronation"
+  | "mon_decree"
+  | "mon_vigil"
+  | "mon_legion"
+  | "path_thunder"
+  | "path_sunfire"
+  | "path_horizon"
+  | "path_paired";
 
 const SAMPLE_RATE = 22050;
 
@@ -268,8 +286,22 @@ const A6 = 1760;
 const D7 = 2349.32;
 const A7 = 3520;
 
+/**
+ * The stagger's "open" call, the sound a player learns to chase: two struck chords of D minor, the
+ * second a fourth above the first (D5 and A5, then G5 and D6), a beat apart. Struck, never a slide.
+ */
+const OPEN_CALL: Voice[] = [
+  ...struck(D5, [[1, 0.2, 0.45], [2, 0.05, 0.2]], { delay: 0.16 }),
+  ...struck(A5, [[1, 0.16, 0.45]], { delay: 0.16 }),
+  ...struck(D5 * 4 / 3, [[1, 0.2, 0.7], [2, 0.05, 0.3]], { delay: 0.34 }),
+  ...struck(D6, [[1, 0.18, 0.7]], { delay: 0.34 }),
+];
+
 /** Sounds that can play more than about once a second in a fight: no pitch glides, small rate changes. */
-export const FREQUENT_SFX: readonly SfxName[] = ["swing_1", "swing_2", "swing_3", "hit_light", "hit_heavy", "army_hit", "crit", "enemy_death", "block", "fury_strike", "echo_tick", "echo_tick_3", "prism", "storm_bolt", "sig_bite", "sig_clone", "sig_blade", "sig_hit", "sov_reflect", "sov_rod_strike"];
+export const FREQUENT_SFX: readonly SfxName[] = ["swing_1", "swing_2", "swing_3", "hit_light", "hit_heavy", "army_hit", "crit", "enemy_death", "block", "fury_strike", "echo_tick", "echo_tick_3", "prism", "storm_bolt", "sig_bite", "sig_clone", "sig_blade", "sig_hit", "sov_reflect", "sov_rod_strike", "mon_mirror_cut", "mon_volley", "path_thunder", "path_sunfire", "path_horizon", "path_paired"];
+
+/** The Monarch update's sounds. */
+export const MONARCH_SFX: readonly SfxName[] = ["mon_reckoning", "mon_stagger_glass", "mon_stagger_storm", "mon_stagger_void", "mon_hall", "mon_mirror_cut", "mon_eye", "mon_volley", "mon_coronation", "mon_decree", "mon_vigil", "mon_legion", "path_thunder", "path_sunfire", "path_horizon", "path_paired"];
 
 /** The Rift Sovereigns' sounds (their entrances and mechanics). */
 export const SOVEREIGN_SFX: readonly SfxName[] = ["sov_knight_enter", "sov_titan_enter", "sov_queen_enter", "sov_mirror_rise", "sov_reflect", "sov_shatter", "sov_echo", "sov_split", "sov_rod_plant", "sov_rod_strike", "sov_chain", "sov_tide", "sov_well", "sov_court", "sov_eclipse", "sov_eclipse_strike"];
@@ -976,6 +1008,193 @@ const RECIPES: Record<SfxName, Voice[] | Recipe> = {
       { type: "sine", freqStart: 110, freqEnd: 45, glide: 0.05, duration: 0.7, attack: 0.002, tau: 0.2, gain: 0.9 },
       N({ duration: 0.4, attack: 0.002, tau: 0.1, gain: 0.5, filter: { type: "lp", hz: 500 } }),
       ...struck(D5, [[1, 0.15, 0.6], [2.76, 0.04, 0.2]], { delay: 0.02 }),
+    ],
+  },
+  // ---- The Monarch update
+
+  // A Reckoning begins: a great bell tolled twice over a low D minor held under it (the controller
+  // plays it a step lower for each tier).
+  mon_reckoning: {
+    peak: 0.85,
+    voices: [
+      ...struck(D2, [[1, 0.45, 1.1], [2.02, 0.22, 0.7], [3.01, 0.12, 0.45], [4.2, 0.06, 0.3]]),
+      ...struck(D2, [[1, 0.35, 1.0], [2.02, 0.16, 0.6], [3.01, 0.08, 0.4]], { delay: 0.75 }),
+      { type: "triangle", freqStart: D4 / 2, freqEnd: D4 / 2, duration: 2.4, attack: 0.6, decay: 0.5, gain: 0.12 },
+      { type: "triangle", freqStart: F5 / 4, freqEnd: F5 / 4, duration: 2.4, attack: 0.8, decay: 0.5, gain: 0.08 },
+      N({ duration: 1.4, attack: 0.4, tau: 0.4, gain: 0.12, filter: { type: "lp", hz: 400 } }),
+    ],
+  },
+  // The stagger, in three languages over one shape: the guard cracks (a hard transient and a sub
+  // thump), then the "open" call, three struck notes rising D5 F5 A5 a beat apart, the sound a
+  // player learns to chase. Glass: bright shards. Storm: a crackle and a roll. Void: a dark rush.
+  mon_stagger_glass: {
+    peak: 0.95,
+    voices: [
+      N({ duration: 0.04, attack: 0.0004, tau: 0.008, gain: 1, filter: { type: "hp", hz: 1800 } }),
+      { type: "sine", freqStart: 120, freqEnd: 48, glide: 0.05, duration: 0.6, attack: 0.002, tau: 0.16, gain: 0.85 },
+      N({ duration: 0.35, attack: 0.0006, tau: 0.07, gain: 0.7, filter: { type: "hp", hz: 2800 } }),
+      ...struck(D7, [[1, 0.1, 0.12]], { delay: 0.01 }),
+      ...struck(A7, [[1, 0.08, 0.1]], { delay: 0.03 }),
+      ...struck(B5 * 2, [[1, 0.08, 0.12]], { delay: 0.05 }),
+      ...OPEN_CALL,
+    ],
+  },
+  mon_stagger_storm: {
+    peak: 0.95,
+    voices: [
+      N({ duration: 0.05, attack: 0.0004, tau: 0.008, gain: 1, filter: { type: "hp", hz: 1200 } }),
+      { type: "sine", freqStart: 120, freqEnd: 48, glide: 0.05, duration: 0.6, attack: 0.002, tau: 0.16, gain: 0.85 },
+      N({ duration: 0.4, attack: 0.002, tau: 0.08, gain: 0.55, filter: { type: "bp", hz: 3400, q: 1.2 } }),
+      N({ duration: 0.9, attack: 0.03, tau: 0.25, gain: 0.6, delay: 0.06, filter: { type: "lp", hz: 200 } }),
+      ...OPEN_CALL,
+    ],
+  },
+  mon_stagger_void: {
+    peak: 0.95,
+    voices: [
+      N({ duration: 0.04, attack: 0.0004, tau: 0.008, gain: 0.9, filter: { type: "hp", hz: 1500 } }),
+      { type: "sine", freqStart: 110, freqEnd: 42, glide: 0.06, duration: 0.8, attack: 0.002, tau: 0.22, gain: 0.9 },
+      N({ duration: 0.7, attack: 0.05, tau: 0.2, gain: 0.5, filter: { type: "lp", hz: 1400, hzEnd: 200, q: 0.9 } }),
+      S(D2, { duration: 1.0, attack: 0.02, tau: 0.35, gain: 0.35 }),
+      ...OPEN_CALL,
+    ],
+  },
+  // Hall of Blades: mirrors rise round the warrior, a ring of glass bells in gold (D minor).
+  mon_hall: {
+    peak: 0.75,
+    voices: [
+      N({ duration: 0.6, attack: 0.25, tau: 0.12, gain: 0.35, filter: { type: "bp", hz: 5200, q: 1.5 } }),
+      ...struck(D6, [[1, 0.18, 0.6], [2.76, 0.05, 0.25]], { delay: 0.05 }),
+      ...struck(F5 * 2, [[1, 0.16, 0.55]], { delay: 0.11 }),
+      ...struck(A6, [[1, 0.15, 0.5]], { delay: 0.17 }),
+      ...struck(D7, [[1, 0.1, 0.45]], { delay: 0.23 }),
+    ],
+  },
+  // A mirror blow: a short bright slice and a glass tick, fixed in pitch (it comes many times a second).
+  mon_mirror_cut: {
+    peak: 0.6,
+    voices: [
+      N({ duration: 0.08, attack: 0.002, tau: 0.018, gain: 0.8, filter: { type: "bp", hz: 4200, q: 0.9 } }),
+      ...struck(A6, [[1, 0.2, 0.08], [2.76, 0.05, 0.04]], { delay: 0.004 }),
+    ],
+  },
+  // Eye of the Storm: the sky gathers (a rising roar through an opening filter, a low rumble), a
+  // held D minor chord inside it.
+  mon_eye: {
+    peak: 0.8,
+    voices: [
+      N({ duration: 1.4, attack: 0.6, tau: 0.35, gain: 0.7, filter: { type: "lp", hz: 300, hzEnd: 1600, q: 0.8 } }),
+      N({ duration: 1.6, attack: 0.3, tau: 0.5, gain: 0.5, filter: { type: "lp", hz: 110 } }),
+      { type: "triangle", freqStart: D4, freqEnd: D4, duration: 1.4, attack: 0.5, decay: 0.4, gain: 0.08 },
+      { type: "triangle", freqStart: A4, freqEnd: A4, duration: 1.4, attack: 0.6, decay: 0.4, gain: 0.06 },
+      S(D2, { duration: 1.4, attack: 0.4, tau: 0.5, gain: 0.25 }),
+    ],
+  },
+  // A volley of the storm: a dry crack and a short roll, fixed (two a second).
+  mon_volley: {
+    peak: 0.85,
+    voices: [
+      N({ duration: 0.04, attack: 0.0004, tau: 0.007, gain: 1, filter: { type: "hp", hz: 1500 } }),
+      N({ duration: 0.1, attack: 0.001, tau: 0.025, gain: 0.5, filter: { type: "bp", hz: 3200, q: 0.9 } }),
+      N({ duration: 0.5, attack: 0.02, tau: 0.13, gain: 0.6, delay: 0.03, filter: { type: "lp", hz: 220 } }),
+      S(55, { duration: 0.35, attack: 0.01, tau: 0.1, gain: 0.25, delay: 0.02 }),
+    ],
+  },
+  // Black Coronation: the field kneels. A deep bell, a choir's D minor rising out of it, a hush of air.
+  mon_coronation: {
+    peak: 0.85,
+    voices: [
+      ...struck(D2, [[1, 0.4, 1.0], [2.4, 0.15, 0.5], [3.9, 0.06, 0.3]]),
+      { type: "triangle", freqStart: D4 / 2, freqEnd: D4 / 2, duration: 2.0, attack: 0.35, decay: 0.45, gain: 0.16 },
+      { type: "triangle", freqStart: F5 / 4, freqEnd: F5 / 4, duration: 2.0, attack: 0.4, decay: 0.45, gain: 0.12 },
+      { type: "triangle", freqStart: A3, freqEnd: A3, duration: 2.0, attack: 0.45, decay: 0.45, gain: 0.1 },
+      N({ duration: 1.2, attack: 0.1, tau: 0.35, gain: 0.25, filter: { type: "bp", hz: 1800, q: 0.9 } }),
+      ...struck(D5, [[1, 0.12, 0.8]], { delay: 0.3 }),
+    ],
+  },
+  // The King Returns: his second Decree falls, a sweep of a great blade and a gilt strike.
+  mon_decree: {
+    peak: 0.85,
+    voices: [
+      N({ duration: 0.35, attack: 0.1, tau: 0.06, gain: 0.7, filter: { type: "bp", hz: 1100, hzEnd: 2600, q: 0.8 } }),
+      N({ duration: 0.03, attack: 0.0005, tau: 0.007, gain: 0.9, delay: 0.16, filter: { type: "hp", hz: 1600 } }),
+      { type: "sine", freqStart: 100, freqEnd: 46, glide: 0.05, duration: 0.6, attack: 0.002, tau: 0.16, gain: 0.8, delay: 0.16 },
+      ...struck(A3, [[1, 0.25, 0.6], [2, 0.12, 0.4], [3, 0.06, 0.25]], { delay: 0.17 }),
+      ...struck(D5, [[1, 0.12, 0.5]], { delay: 0.19 }),
+    ],
+  },
+  // Warden's Vigil: the oath takes the blow. A shield breaks (glass and iron), a sub, and a struck
+  // chord that stays: D4 A4 D5 F5, the warrior still standing.
+  mon_vigil: {
+    peak: 0.95,
+    voices: [
+      N({ duration: 0.05, attack: 0.0004, tau: 0.01, gain: 1, filter: { type: "hp", hz: 1400 } }),
+      { type: "sine", freqStart: 110, freqEnd: 44, glide: 0.05, duration: 0.8, attack: 0.002, tau: 0.2, gain: 0.85 },
+      N({ duration: 0.4, attack: 0.001, tau: 0.08, gain: 0.6, delay: 0.25, filter: { type: "hp", hz: 2600 } }),
+      ...struck(D7, [[1, 0.08, 0.12]], { delay: 0.27 }),
+      ...struck(A6, [[1, 0.08, 0.14]], { delay: 0.3 }),
+      ...struck(D4, [[1, 0.2, 1.0], [2, 0.08, 0.5]], { delay: 0.3 }),
+      ...struck(A4, [[1, 0.16, 0.9]], { delay: 0.32 }),
+      ...struck(D5, [[1, 0.14, 0.9]], { delay: 0.34 }),
+      ...struck(F5, [[1, 0.12, 0.8]], { delay: 0.36 }),
+    ],
+  },
+  // The Legion Strike: every shadow's cut in one tight volley, a sub that drops through the floor, a
+  // boom, and the whole army's chord ringing out (D minor over two octaves), a long gold tail.
+  mon_legion: {
+    peak: 0.98,
+    voices: [
+      N({ duration: 0.05, attack: 0.0004, tau: 0.009, gain: 0.9, filter: { type: "hp", hz: 2000 } }),
+      N({ duration: 0.05, attack: 0.0004, tau: 0.009, gain: 0.8, delay: 0.014, filter: { type: "hp", hz: 2600 } }),
+      N({ duration: 0.05, attack: 0.0004, tau: 0.009, gain: 0.8, delay: 0.026, filter: { type: "hp", hz: 1700 } }),
+      N({ duration: 0.05, attack: 0.0004, tau: 0.009, gain: 0.7, delay: 0.04, filter: { type: "hp", hz: 3000 } }),
+      N({ duration: 0.18, attack: 0.003, tau: 0.04, gain: 0.6, filter: { type: "bp", hz: 2600, q: 0.8 } }),
+      { type: "sine", freqStart: 96, freqEnd: 36, glide: 0.09, duration: 1.4, attack: 0.002, tau: 0.38, gain: 1 },
+      N({ duration: 1.6, attack: 0.004, tau: 0.42, gain: 0.9, filter: { type: "lp", hz: 260 } }),
+      ...struck(D2, [[1, 0.35, 1.1], [2, 0.25, 0.8], [3, 0.12, 0.5]], { delay: 0.01 }),
+      ...struck(A3, [[1, 0.16, 1.0]], { delay: 0.02 }),
+      ...struck(D4, [[1, 0.16, 1.0], [2, 0.06, 0.5]], { delay: 0.03 }),
+      ...struck(F5 / 2, [[1, 0.12, 0.9]], { delay: 0.04 }),
+      ...struck(A4, [[1, 0.12, 0.9]], { delay: 0.05 }),
+      ...struck(D5, [[1, 0.1, 0.9]], { delay: 0.06 }),
+      N({ duration: 1.6, attack: 0.3, tau: 0.45, gain: 0.12, delay: 0.1, filter: { type: "bp", hz: 6000, q: 2 } }),
+    ],
+  },
+  // Thunderhead: a sky bolt. A whip crack, a sizzle and a roll, brighter and shorter than Stormcrown's.
+  path_thunder: {
+    peak: 0.9,
+    voices: [
+      N({ duration: 0.04, attack: 0.0004, tau: 0.006, gain: 1, filter: { type: "hp", hz: 2200 } }),
+      N({ duration: 0.14, attack: 0.001, tau: 0.035, gain: 0.55, filter: { type: "bp", hz: 3600, q: 0.9 } }),
+      N({ duration: 0.12, attack: 0.002, tau: 0.03, gain: 0.25, delay: 0.02, filter: { type: "hp", hz: 6000 } }),
+      N({ duration: 0.9, attack: 0.03, tau: 0.25, gain: 0.9, delay: 0.07, filter: { type: "lp", hz: 200 } }),
+      S(55, { duration: 0.6, attack: 0.02, tau: 0.2, gain: 0.25, delay: 0.07 }),
+    ],
+  },
+  // Sunfire: an eruption. A soft thump and the whoomph of flame (noise opening), crackles over it.
+  path_sunfire: {
+    peak: 0.85,
+    voices: [
+      S(62, { duration: 0.4, attack: 0.002, tau: 0.1, gain: 0.7 }),
+      N({ duration: 0.6, attack: 0.03, tau: 0.14, gain: 0.8, filter: { type: "lp", hz: 280, hzEnd: 1900, q: 0.7 } }),
+      N({ duration: 0.5, attack: 0.01, tau: 0.12, gain: 0.25, delay: 0.05, filter: { type: "hp", hz: 3500 } }),
+    ],
+  },
+  // Event Horizon: a singularity opens. Air rushes in (a closing filter), a held low D under it.
+  path_horizon: {
+    peak: 0.8,
+    voices: [
+      N({ duration: 0.7, attack: 0.05, tau: 0.18, gain: 0.7, filter: { type: "lp", hz: 1600, hzEnd: 180, q: 0.8 } }),
+      S(D2, { duration: 0.8, attack: 0.03, tau: 0.25, gain: 0.55 }),
+      S(D2 * 1.5, { duration: 0.6, attack: 0.05, tau: 0.2, gain: 0.12 }),
+    ],
+  },
+  // A pairing's accent: a small struck gold chime (D6 and A6) over the proc.
+  path_paired: {
+    peak: 0.5,
+    voices: [
+      ...struck(D6, [[1, 0.2, 0.3], [2.76, 0.04, 0.12]]),
+      ...struck(A6, [[1, 0.15, 0.28]], { delay: 0.03 }),
     ],
   },
   boss_impact: {
