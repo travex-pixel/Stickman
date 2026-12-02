@@ -64,6 +64,7 @@ export function OfflineSheet({ modal, open }: { modal: Extract<Modal, { kind: "o
                 {r.items.length > 0 && `${r.items.length} piece${r.items.length > 1 ? "s" : ""} of gear kept${r.salvageGold > 0 ? ", the rest salvaged" : ""}`}
                 {r.items.length > 0 && shardTotal > 0 && " · "}
                 {shardTotal > 0 && <span className="text-jade">{shardTotal} shadow shard{shardTotal > 1 ? "s" : ""}</span>}
+                {r.binds && r.binds.bound > 0 && <span data-testid="offline-binds"> · {fmt(r.binds.bound)} bound on their own</span>}
               </p>
             </MomentItem>
           )}

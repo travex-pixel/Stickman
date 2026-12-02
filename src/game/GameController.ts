@@ -37,7 +37,7 @@ import { equipBestPlan } from "./progression/power";
 import { applyLineup, bestLineup, currentLineup, swapIn } from "./progression/army";
 import { canUpgradeStat } from "./progression/upgrades";
 import { claimEssence as doClaimEssence, setDeployed, type ClaimOutcome } from "./summons/recruitment";
-import { CODEX_STAR_STEP, certainSovereignBind, extractionChance, resolveExtraction, speciesStars } from "./summons/extraction";
+import { CODEX_STAR_STEP, certainSovereignBind, extractionChance, ownedSpecies, resolveExtraction, speciesStars } from "./summons/extraction";
 import { SLOT_LABEL, STAT_LABEL } from "./data/equipment";
 import { bondCost, BOND_CAP, canStarUp, checkEvolution, evolveSummon, grantSummonXp, REFINE_SHARDS, refineShards as doRefineShards, starCost, starUp } from "./summons/progression";
 import { ENEMIES, enemyDef } from "./data/enemies";
@@ -60,7 +60,7 @@ import type { BattleRenderer } from "./render/BattleRenderer";
 import { summonDef } from "./data/summons";
 import { REDUCED_FADE, REVEAL_LENGTH, oathRate, selectReveal, type AriseCue, type RevealStaging } from "./render/cinematics/reveal";
 import { WEAPON_PATHS } from "./progression/weaponPaths";
-import { takeTip } from "./progression/tips";
+import { takeTip, tipOpen } from "./progression/tips";
 import { awakenPath as awakenPathRule, canStartReckoning, crownShadow as crownShadowRule } from "./progression/monarch";
 import type { ReckoningTier } from "./data/monarch";
 import type { SovereignId } from "./data/sovereigns";
@@ -134,6 +134,8 @@ export interface Toast {
   count?: number;
 }
 
+const AUTO_BIND_OFFER = "offer:autobind";
+
 export interface UiState {
   panel: PanelId;
   modal: Modal | null;
@@ -150,6 +152,8 @@ export interface UiState {
   gateFlash: number;
   /** A request for the Skills panel to show this view when it opens (Apex, from the Power sheet or a toast). */
   skillsView: "apex" | "signatures" | null;
+  /** The one-time offer of auto-bind is up (three essences or more were waiting). */
+  autoBindOffer: boolean;
 }
 
 export interface ViewTransform {
@@ -198,6 +202,7 @@ export class GameController {
     paused: false,
     gateFlash: 0,
     skillsView: null,
+    autoBindOffer: false,
   });
   /** Rendered rig portraits by key ("summon:husk_blade"), filled on demand once the renderer is up. */
   readonly portraitStore = new Store<Record<string, string>>({});
@@ -621,6 +626,7 @@ export class GameController {
     if (swinging && !this.wasWindingUp) this.audio.playCue(this.cues.windup(this.renderer?.comboSwing(pl.id)));
     this.wasWindingUp = swinging;
     this.processEvents(world.drainEvents());
+    this.autoBindStep(dt);
     if (this.pending) {
       this.pending.left -= dt;
       if (this.pending.left <= 0) {
@@ -764,6 +770,7 @@ export class GameController {
           // The BIND pill itself is the call to act: the line explains it once, and for a boss's essence.
           if (e.isBoss) this.tip("boss_essence", "The Warden's essence lingers. Claim it.", "essence", 2);
           else this.tip("essence_lingers", "Essence lingers. Claim it before it fades.", "essence");
+          this.offerAutoBind();
           break;
         case "command":
           break;
@@ -1301,10 +1308,15 @@ export class GameController {
    * (and the reveal, on success) and comes back afterwards with the attempts left.
    */
   bindBossEssence(orbId: number): void {
+    this.userGesture();
+    this.bindBossOrb(orbId);
+  }
+
+  private bindBossOrb(orbId: number): void {
     const ui = this.uiStore.get();
     const victory = ui.modal?.kind === "boss_victory" ? ui.modal : null;
     this.uiStore.update((u) => ({ ...u, modal: null }));
-    this.claimEssence(orbId);
+    this.bindOrb(orbId);
     if (!victory) return;
     const still = this.world?.peekOrb(orbId) ? orbId : undefined;
     const next: Modal = { ...victory, orbId: still };
@@ -1607,6 +1619,11 @@ export class GameController {
    */
   claimEssence(orbId: number): void {
     this.userGesture();
+    this.bindOrb(orbId);
+  }
+
+  /** A BIND with its full staging (a tap, or auto-bind on a species' first bind). */
+  private bindOrb(orbId: number): void {
     const world = this.world;
     if (!world) return;
     const peek = world.peekOrb(orbId);
@@ -1668,6 +1685,124 @@ export class GameController {
   }
 
   private revealStaging: RevealStaging = "common";
+
+  // ---------------------------------------------------------------------
+  // Auto-bind (Settings): essences bind on their own, at a tap's chance and by a tap's rules.
+  // A species' first bind (a Sovereign's included) is staged in full, as a tap would; a repeat is
+  // quiet, summed up in one line at most every AUTO_BIND_SUMMARY seconds. Off, nothing here runs.
+  // ---------------------------------------------------------------------
+
+  /** How long an essence shows before auto-bind reaches for it, and the beat between attempts. */
+  static readonly AUTO_BIND_DELAY = 0.8;
+  static readonly AUTO_BIND_GAP = 0.45;
+  /** A boss's essence binds from its victory card, once the card has been read. */
+  static readonly AUTO_BIND_CARD_DELAY = 1.6;
+  static readonly AUTO_BIND_SUMMARY = 4;
+
+  private autoBindClock = 0;
+  private autoBindNext = 0;
+  /** When each waiting essence was first seen (auto-bind's clock). */
+  private readonly autoBindSeen = new Map<number, number>();
+  private autoBindTally = { bound: 0, refused: 0, essence: 0, shards: 0 };
+  private autoBindSaidAt = -Infinity;
+
+  private autoBindStep(dt: number): void {
+    const world = this.world;
+    if (!world) return;
+    const p = this.profile;
+    const ui = this.uiStore.get();
+    if (ui.autoBindOffer && (p.settings.autoBind || !world.orbs.some((o) => !o.claimed))) this.uiStore.update((u) => ({ ...u, autoBindOffer: false }));
+    if (!p.settings.autoBind) {
+      this.autoBindSeen.clear();
+      this.sayAutoBind(true);
+      return;
+    }
+    this.autoBindClock += dt;
+    this.sayAutoBind(false);
+    const modal = ui.modal;
+    // A reveal on screen stops everything (the next waits for it); the victory card does not.
+    if (modal?.kind === "summon_reveal") return;
+    for (const id of this.autoBindSeen.keys()) if (!world.peekOrb(id)) this.autoBindSeen.delete(id);
+    let pick: (typeof world.orbs)[number] | null = null;
+    for (const o of world.orbs) {
+      if (o.claimed) continue;
+      let seen = this.autoBindSeen.get(o.id);
+      if (seen === undefined) {
+        seen = this.autoBindClock;
+        this.autoBindSeen.set(o.id, seen);
+      }
+      // A boss's essence binds from its victory card; any other card holds the field's essences.
+      const ready = o.isBoss ? modal?.kind === "boss_victory" && modal.orbId === o.id : modal === null;
+      if (!pick && ready && this.autoBindClock - seen >= (o.isBoss ? GameController.AUTO_BIND_CARD_DELAY : GameController.AUTO_BIND_DELAY)) pick = o;
+    }
+    if (!pick || this.autoBindClock < this.autoBindNext) return;
+    this.autoBindNext = this.autoBindClock + (pick.isBoss ? GameController.AUTO_BIND_CARD_DELAY : GameController.AUTO_BIND_GAP);
+    // A species' first bind keeps its scene (and its rules: the very first and a Sovereign's are certain).
+    const first = !p.summons.firstSummonSeen || !ownedSpecies(p).includes(pick.summonId);
+    if (first) {
+      if (pick.isBoss) this.bindBossOrb(pick.id);
+      else this.bindOrb(pick.id);
+      return;
+    }
+    this.quietBind(pick.id);
+  }
+
+  /** A repeat bind, without its scene: the same roll, pity and rewards as a tap. */
+  private quietBind(orbId: number): void {
+    const world = this.world;
+    const peek = world?.peekOrb(orbId);
+    if (!world || !peek) return;
+    const p = this.profile;
+    p.summons.totalAttempts += 1;
+    this.objectiveEvent("binds", 1);
+    const result = resolveExtraction(p, peek.summonId, this.rng.next(), { elite: peek.elite, bonus: computeModifiers(p).extractionBonus });
+    const t = this.autoBindTally;
+    if (!result.success) {
+      world.failExtraction(orbId);
+      t.refused += 1;
+      t.essence += result.essenceOnFail;
+    } else {
+      world.claimEssence(orbId);
+      const outcome = doClaimEssence(p, peek.summonId);
+      this.run.raised += 1;
+      t.bound += 1;
+      t.essence += outcome.essenceGained;
+      t.shards += outcome.shardsGained;
+      this.sfx("summon_claim", { volume: 0.22, rate: 1.25, minInterval: 400 });
+    }
+    this.afterProgression();
+    this.commitSoon();
+  }
+
+  /** The summary line: at most one every AUTO_BIND_SUMMARY seconds (`now`: whatever is waiting). */
+  private sayAutoBind(now: boolean): void {
+    const t = this.autoBindTally;
+    if (t.bound + t.refused === 0) return;
+    if (!now && this.autoBindClock - this.autoBindSaidAt < GameController.AUTO_BIND_SUMMARY) return;
+    this.autoBindSaidAt = this.autoBindClock;
+    const what = [t.bound ? `${t.bound} bound` : "", t.refused ? `${t.refused} refused` : ""].filter(Boolean).join(", ");
+    const gain = [t.essence ? `+${fmt(t.essence)} essence` : "", t.shards ? `+${t.shards} shard${t.shards === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
+    this.toast(`Auto-bind: ${what}${gain ? ` · ${gain}` : ""}`, "essence", true);
+    this.autoBindTally = { bound: 0, refused: 0, essence: 0, shards: 0 };
+  }
+
+  /** Three essences or more waiting with auto-bind off: offer it, once ever. */
+  private offerAutoBind(): void {
+    const world = this.world;
+    const p = this.profile;
+    if (!world || p.settings.autoBind || !p.summons.firstSummonSeen || !p.tutorial.finished || this.uiStore.get().autoBindOffer) return;
+    if (world.orbs.filter((o) => !o.claimed && !o.isBoss).length < 3 || !tipOpen(p, AUTO_BIND_OFFER, 1)) return;
+    this.takeTip(AUTO_BIND_OFFER, 1);
+    this.uiStore.update((u) => ({ ...u, autoBindOffer: true }));
+  }
+
+  /** The offer's switch: auto-bind on (Settings turns it off). */
+  acceptAutoBind(): void {
+    this.userGesture();
+    this.uiStore.update((u) => ({ ...u, autoBindOffer: false }));
+    this.updateSettings({ autoBind: true });
+    this.toast("Auto-bind is on. Settings turns it off.", "essence");
+  }
 
   /** The reveal reached its naming beat: the interface may show the name (cinematicDone). */
   revealNamed(): void {

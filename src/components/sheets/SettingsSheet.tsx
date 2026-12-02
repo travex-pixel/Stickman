@@ -30,6 +30,7 @@ export function SettingsSheet({ open }: { open: boolean }) {
           <Slider label="Effects" value={s.sfx} onChange={(v) => c.updateSettings({ sfx: v })} />
           <Switch label="Advance automatically" detail="After a boss falls, move on to the next stage." value={s.autoAdvance} onChange={(v) => c.updateSettings({ autoAdvance: v })} />
           <Switch label="Short reveals" detail="Every BIND plays its short form. Your first bind always plays in full; tap to skip works either way." value={s.quickReveals} onChange={(v) => c.updateSettings({ quickReveals: v })} />
+          <Switch label="Auto-bind" detail="Essences bind on their own, at the chance a tap has. A shadow's first bind still plays in full." value={s.autoBind} onChange={(v) => c.updateSettings({ autoBind: v })} testId="setting-auto-bind" />
           <Switch label="Keep screen on" detail="The screen stays awake while the game is open." value={s.keepAwake} onChange={(v) => c.updateSettings({ keepAwake: v })} />
           <Switch label="Reduced effects" detail="Less motion, shake and flashing." value={s.reducedEffects} onChange={(v) => c.updateSettings({ reducedEffects: v })} />
           <Quality value={s.visualQuality ?? "full"} drawn={c.visualQualityDrawn()?.drawn ?? null} onChange={(q) => c.updateSettings({ visualQuality: q })} />

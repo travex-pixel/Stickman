@@ -9,6 +9,8 @@ import { clampFarmStage, resolveCycle, resolveFarmingDefeat } from "./campaign";
 import { computeModifiers } from "./stats";
 import { nodeLevel } from "./ascension";
 import { addMastery, isDiscovered } from "./signatures";
+import { ownedSpecies, resolveExtraction } from "../summons/extraction";
+import { claimEssence } from "../summons/recruitment";
 import type { MasteryTier, SignatureId } from "../data/signatures";
 
 /**
@@ -49,6 +51,8 @@ export interface CycleSample {
   shards: Record<string, number>;
   /** Signature skills' uses in the cycle (casts plus kills), when any is equipped. */
   sigUses?: Partial<Record<SignatureId, number>>;
+  /** Essences left to BIND (an elite's, or a species not yet sworn), by species and "elite" or "plain". */
+  essences?: Record<string, number>;
 }
 
 /**
@@ -74,6 +78,12 @@ export function sampleCycle(profile: Profile, stage: number, seed: number): Cycl
       else if (e.type === "gold") out.gold += e.amount;
       else if (e.type === "xp") out.xp += e.amount;
       else if (e.type === "shard_gain") out.shards[e.summonId] = (out.shards[e.summonId] ?? 0) + e.amount;
+      else if (e.type === "essence_available" && !e.isBoss) {
+        const orb = w.orbs.find((o) => o.id === e.orbId);
+        const key = `${e.summonId}|${orb?.elite ? "elite" : "plain"}`;
+        out.essences ??= {};
+        out.essences[key] = (out.essences[key] ?? 0) + 1;
+      }
       else if (e.type === "encounters_cleared") cleared = true;
       if ((e.type === "sig_cast" || (e.type === "death" && e.sig && e.kind !== "summon")) && e.sig) {
         out.sigUses ??= {};
@@ -117,6 +127,8 @@ export interface OfflineSummary {
   fellBack: boolean;
   /** Signature mastery credited (uses), and the tier reached where one rose. Absent when none was. */
   signatures?: { id: SignatureId; uses: number; tier: MasteryTier | null }[];
+  /** With auto-bind on: the repeats bound and refused while away (their essence and shards are in the totals above). */
+  binds?: { bound: number; refused: number };
 }
 
 /**
@@ -138,7 +150,9 @@ export function applyOfflineProgress(profile: Profile, elapsedSeconds: number, s
   const rng = new Rng(seed >>> 0);
   const sigUses: Partial<Record<SignatureId, number>> = {};
   let sigSeconds = 0;
+  const essences: Record<string, number> = {};
   const addYield = (s: CycleSample, n: number) => {
+    if (s.essences) for (const [k, a] of Object.entries(s.essences)) essences[k] = (essences[k] ?? 0) + a * n;
     if (s.sigUses) {
       for (const [id, a] of Object.entries(s.sigUses) as [SignatureId, number][]) sigUses[id] = (sigUses[id] ?? 0) + a * n;
       sigSeconds += s.seconds * n;
@@ -234,8 +248,46 @@ export function applyOfflineProgress(profile: Profile, elapsedSeconds: number, s
   p.player.gold += sum.gold + sum.salvageGold;
   p.player.essence += sum.essence;
   p.progress.totalKills += sum.kills;
+  if (p.settings.autoBind) autoBindOffline(p, essences, seed, sum);
   creditSignatures(p, sum, sigUses, sigSeconds);
   return sum;
+}
+
+/** The most repeats auto-bind resolves for one absence (far above what eight hours leave). */
+export const OFFLINE_BIND_CAP = 5000;
+
+/**
+ * Auto-bind while away, as it binds live: each essence the sampled cycles left is rolled at a
+ * tap's chance (pity and rewards as a tap), but only for a species already sworn: a first bind
+ * keeps its scene for the player, so that essence fades as it always did. Its own random stream,
+ * so the gear rolled above is the same with the setting on or off.
+ */
+function autoBindOffline(p: Profile, essences: Record<string, number>, seed: number, sum: OfflineSummary): void {
+  const owned = ownedSpecies(p);
+  const rng = new Rng((seed ^ 0x5bd1e995) >>> 0);
+  const bonus = computeModifiers(p).extractionBonus;
+  const binds = { bound: 0, refused: 0 };
+  let budget = OFFLINE_BIND_CAP;
+  for (const key of Object.keys(essences).sort()) {
+    const [id, kind] = key.split("|") as [string, string];
+    if (!owned.includes(id)) continue;
+    const n = Math.min(budget, Math.floor(essences[key] ?? 0));
+    budget -= n;
+    for (let i = 0; i < n; i++) {
+      p.summons.totalAttempts += 1;
+      const r = resolveExtraction(p, id, rng.next(), { elite: kind === "elite", bonus });
+      if (!r.success) {
+        binds.refused += 1;
+        sum.essence += r.essenceOnFail;
+        continue;
+      }
+      const out = claimEssence(p, id);
+      binds.bound += 1;
+      sum.essence += out.essenceGained;
+      if (out.shardsGained) sum.shards[id] = (sum.shards[id] ?? 0) + out.shardsGained;
+    }
+  }
+  if (binds.bound + binds.refused > 0) sum.binds = binds;
 }
 
 /** Seconds away, or null when the clock cannot be trusted (missing, or moved backwards). */

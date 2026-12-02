@@ -453,14 +453,47 @@ const RARITY_RANK = Object.fromEntries(RARITY_ORDER.map((r, i) => [r, i])) as Re
  */
 function BindPill() {
   const orbs = useHud((s) => s?.orbs ?? EMPTY_ORBS);
+  const auto = useProfile((p) => p.settings.autoBind);
+  const offer = useUi((u) => u.autoBindOffer) && !auto;
   if (orbs.length === 0) return null;
   let best = orbs[0]!;
   const score = (o: WorldSnapshot["orbs"][number]) => (o.isBoss ? 100 : 0) + (o.elite ? 50 : 0) + (RARITY_RANK[SUMMONS[o.summonId]?.rarity ?? "common"] ?? 0);
   for (const o of orbs) if (score(o) > score(best)) best = o;
-  return <BindPillBody orb={best} extra={orbs.length - 1} />;
+  return (
+    <div className="flex flex-col items-center gap-2 self-center">
+      <BindPillBody orb={best} extra={orbs.length - 1} auto={auto} />
+      {offer && <AutoBindOffer />}
+    </div>
+  );
 }
 
-function BindPillBody({ orb, extra }: { orb: WorldSnapshot["orbs"][number]; extra: number }) {
+/**
+ * The one-time offer, under the pill when three essences or more wait: a line and a switch. It
+ * goes with the essences, and never comes back (Settings keeps the choice).
+ */
+function AutoBindOffer() {
+  const c = useController();
+  return (
+    <motion.button
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.32, ease: EASE_OUT }}
+      className="press pointer-events-auto glass flex h-11 max-w-full items-center gap-3 rounded-full pl-4 pr-1.5"
+      onClick={() => c.acceptAutoBind()}
+      role="switch"
+      aria-checked={false}
+      aria-label="Bind essences on their own (auto-bind)"
+      data-testid="auto-bind-offer"
+    >
+      <span className="t-label text-t1 truncate">Bind them on their own?</span>
+      <span className="relative h-[27px] w-[45px] shrink-0 rounded-full bg-bg-3" aria-hidden="true">
+        <span className="absolute left-[2px] top-[2px] h-[23px] w-[23px] rounded-full bg-t1" />
+      </span>
+    </motion.button>
+  );
+}
+
+function BindPillBody({ orb, extra, auto }: { orb: WorldSnapshot["orbs"][number]; extra: number; auto: boolean }) {
   const c = useController();
   const profile = useProfileRef();
   const def = SUMMONS[orb.summonId];
@@ -477,7 +510,7 @@ function BindPillBody({ orb, extra }: { orb: WorldSnapshot["orbs"][number]; extr
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.32, ease: EASE_OUT }}
-      className="press pointer-events-auto self-center glass flex h-11 items-center gap-2 rounded-full pl-3 pr-4"
+      className="press pointer-events-auto glass flex h-11 items-center gap-2 rounded-full pl-3 pr-4"
       onClick={() => c.claimEssence(orb.id)}
       data-guide="claim-essence"
       data-testid="claim-essence"
@@ -497,6 +530,12 @@ function BindPillBody({ orb, extra }: { orb: WorldSnapshot["orbs"][number]; extr
         </span>
       )}
       {extra > 0 && <span className="t-num-m text-t3">+{extra}</span>}
+      {/* Auto-bind will take it: said, so an essence that goes does not look missed. */}
+      {auto && (
+        <span className="t-caption text-jade" data-testid="claim-essence-auto">
+          auto
+        </span>
+      )}
     </motion.button>
   );
 }

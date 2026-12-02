@@ -1,0 +1,198 @@
+import { describe, expect, it } from "vitest";
+import { FIXED_DT, type World } from "@/game/engine/World";
+import { createDefaultProfile, type Profile } from "@/game/progression/profile";
+import { applyOfflineProgress } from "@/game/progression/offline";
+import { claimEssence } from "@/game/summons/recruitment";
+import { ownedSpecies } from "@/game/summons/extraction";
+import { TECHNIQUES } from "@/game/data/abilities";
+
+type Modal = { kind: string; orbId?: number; outcome?: { kind: string }; summonId?: string } | null;
+type Ctl = {
+  profile: Profile;
+  world: World;
+  rng: { next(): number };
+  startRun(stage: number, mode?: string): void;
+  simulate(dt: number): void;
+  challengeBoss(): boolean;
+  closeModal(): void;
+  acceptAutoBind(): void;
+  processEvents(e: unknown[]): void;
+  toast(text: string, tone?: string, weight?: unknown): void;
+  uiStore: { get(): { modal: Modal; autoBindOffer: boolean } };
+  modalQueue: Modal[];
+};
+
+async function controller(stage = 12): Promise<{ c: Ctl; said: string[] }> {
+  const { GameController } = await import("@/game/GameController");
+  const c = new GameController() as unknown as Ctl;
+  const p = c.profile;
+  p.tutorial.finished = true;
+  p.player.level = 200;
+  p.player.statLevels = { attack: 400, maxHp: 400, attackSpeed: 30, critChance: 30, critDamage: 100, defense: 200 };
+  p.progress.bestStage = stage;
+  p.progress.currentStage = stage;
+  claimEssence(p, "husk_blade");
+  p.summons.firstSummonSeen = true;
+  // Techniques learned already: their cards would hold the field (as any card does).
+  p.player.techniques = [...TECHNIQUES];
+  c.startRun(stage, "campaign");
+  const said: string[] = [];
+  const toast = c.toast.bind(c);
+  c.toast = (text: string, tone?: string, weight?: unknown) => {
+    said.push(text);
+    toast(text, tone, weight);
+  };
+  return { c, said };
+}
+
+let nextId = 90_000;
+/** An essence on the field, as the World leaves one (World.ts: an elite's, 14 s, one attempt). */
+function orb(c: Ctl, summonId: string, opts: { elite?: boolean; isBoss?: boolean } = {}): number {
+  const id = nextId++;
+  c.world.orbs.push({ id, summonId, enemyDefId: "husk", pos: { x: 400, y: 300 }, remaining: 14, total: 14, claimed: false, isBoss: !!opts.isBoss, elite: opts.elite ?? true, attempts: opts.isBoss ? 3 : 1 });
+  c.processEvents([{ type: "essence_available", orbId: id, summonId, pos: { x: 400, y: 300 }, isBoss: !!opts.isBoss }]);
+  return id;
+}
+const run = (c: Ctl, seconds: number) => {
+  for (let i = 0; i < seconds / FIXED_DT; i++) c.simulate(FIXED_DT);
+};
+const shards = (c: Ctl, defId: string) => c.profile.summons.collection.find((s) => s.defId === defId)!.shards;
+
+describe("auto-bind", () => {
+  it("off: nothing binds on its own", async () => {
+    const { c } = await controller();
+    const id = orb(c, "husk_blade");
+    run(c, 3);
+    expect(c.world.peekOrb(id), "the essence still waits for a tap").toBeDefined();
+    expect(c.profile.summons.totalAttempts).toBe(0);
+  });
+
+  it("binds a repeat quietly, at a tap's chance, and sums repeats up in one line every few seconds", async () => {
+    const { c, said } = await controller();
+    c.profile.settings.autoBind = true;
+    c.rng = { next: () => 0 };
+    const before = shards(c, "husk_blade");
+    const essence = c.profile.player.essence;
+    for (let k = 0; k < 4; k++) orb(c, "husk_blade");
+    run(c, 0.5);
+    expect(c.profile.summons.totalAttempts, "it waits a moment, so the essence is seen").toBe(0);
+    run(c, 3.5);
+    expect(c.profile.summons.totalAttempts).toBe(4);
+    expect(shards(c, "husk_blade")).toBe(before + 4);
+    expect(c.profile.player.essence).toBeGreaterThan(essence);
+    expect(c.world.orbs.filter((o) => !o.claimed)).toHaveLength(0);
+    // Quiet: no reveal, no card; one summary line for the four.
+    expect(c.uiStore.get().modal).toBeNull();
+    const lines = said.filter((t) => t.startsWith("Auto-bind:"));
+    expect(lines.length).toBeLessThanOrEqual(2);
+    expect(lines.join(" ")).toMatch(/bound/);
+    run(c, 5);
+    expect(said.filter((t) => t.startsWith("Auto-bind:")).length, "at most one line every few seconds").toBeLessThanOrEqual(3);
+  });
+
+  it("is never a free success: a roll above the chance is refused, with a tap's pity and essence", async () => {
+    const { c, said } = await controller();
+    c.profile.settings.autoBind = true;
+    c.rng = { next: () => 0.999 };
+    const id = orb(c, "husk_blade");
+    run(c, 2);
+    expect(c.world.peekOrb(id)).toBeUndefined();
+    expect(c.profile.summons.collection.find((s) => s.defId === "husk_blade")!.shards).toBe(0);
+    expect(c.profile.summons.pity.husk_blade).toBe(1);
+    run(c, 5);
+    expect(said.some((t) => t.startsWith("Auto-bind:") && t.includes("1 refused"))).toBe(true);
+  });
+
+  it("a species' first bind keeps its full scene", async () => {
+    const { c } = await controller();
+    c.profile.settings.autoBind = true;
+    c.rng = { next: () => 0 };
+    expect(ownedSpecies(c.profile)).not.toContain("veilshot");
+    orb(c, "veilshot");
+    run(c, 2);
+    const m = c.uiStore.get().modal;
+    expect(m?.kind).toBe("summon_reveal");
+    expect(m?.outcome?.kind).toBe("new");
+    expect(m?.summonId).toBe("veilshot");
+    // While the scene plays, nothing else binds.
+    const attempts = c.profile.summons.totalAttempts;
+    orb(c, "husk_blade");
+    run(c, 2);
+    expect(c.profile.summons.totalAttempts).toBe(attempts);
+  });
+
+  it("offers itself once when three essences wait", async () => {
+    const { c } = await controller();
+    orb(c, "husk_blade");
+    orb(c, "husk_blade");
+    expect(c.uiStore.get().autoBindOffer).toBe(false);
+    orb(c, "husk_blade");
+    expect(c.uiStore.get().autoBindOffer).toBe(true);
+    expect(c.profile.tutorial.tipsSeen["offer:autobind"]).toBe(1);
+    c.acceptAutoBind();
+    expect(c.profile.settings.autoBind).toBe(true);
+    expect(c.uiStore.get().autoBindOffer).toBe(false);
+    // Turned off again, it is never offered again.
+    c.profile.settings.autoBind = false;
+    for (let k = 0; k < 4; k++) orb(c, "husk_blade");
+    expect(c.uiStore.get().autoBindOffer).toBe(false);
+  });
+
+  it("a Sovereign's first essence binds from its victory card with its full scene", async () => {
+    const { GameController } = await import("@/game/GameController");
+    const c = new GameController() as unknown as Ctl;
+    const p = c.profile;
+    p.tutorial.finished = true;
+    p.player.level = 600;
+    p.player.statLevels = { attack: 900, maxHp: 900, attackSpeed: 40, critChance: 60, critDamage: 400, defense: 600 };
+    p.summons.firstSummonSeen = true;
+    p.summons.totalAttempts = 40;
+    p.progress.bestStage = 65;
+    p.progress.currentStage = 65;
+    p.progress.bossGate = 66;
+    p.settings.autoBind = true;
+    c.startRun(65, "campaign");
+    expect(c.challengeBoss()).toBe(true);
+    const modals = () => [c.uiStore.get().modal, ...c.modalQueue].filter(Boolean) as NonNullable<Modal>[];
+    for (let i = 0; i < 240 / FIXED_DT && !modals().some((m) => m.kind === "summon_reveal"); i++) c.simulate(FIXED_DT);
+    const reveal = modals().find((m) => m.kind === "summon_reveal");
+    expect(reveal?.summonId).toBe("mirror_knight");
+    expect(reveal?.outcome?.kind).toBe("new");
+    expect(c.profile.summons.collection.some((s) => s.defId === "mirror_knight")).toBe(true);
+    // The victory card waits behind the scene.
+    expect(modals().some((m) => m.kind === "boss_victory")).toBe(true);
+  }, 60_000);
+});
+
+describe("auto-bind while away", () => {
+  function farmer(): Profile {
+    const p = createDefaultProfile();
+    p.tutorial.finished = true;
+    p.player.level = 120;
+    p.player.statLevels = { attack: 300, maxHp: 300, attackSpeed: 30, critChance: 30, critDamage: 80, defense: 150 };
+    p.progress.bestStage = 20;
+    p.progress.currentStage = 20;
+    p.progress.bossWins = 20;
+    for (const id of ["husk_blade", "ashborn_bulwark", "veilshot"]) claimEssence(p, id);
+    p.summons.firstSummonSeen = true;
+    return p;
+  }
+
+  it("binds the repeats the sampled cycles left, never a new species, and rolls the same gear", () => {
+    const off = farmer();
+    const on = farmer();
+    on.settings.autoBind = true;
+    const owned = ownedSpecies(on).length;
+    const a = applyOfflineProgress(off, 8 * 3600, 77)!;
+    const b = applyOfflineProgress(on, 8 * 3600, 77)!;
+    expect(a.binds).toBeUndefined();
+    expect(b.binds, "elites left essences to bind").toBeDefined();
+    expect(b.binds!.bound).toBeGreaterThan(0);
+    expect(ownedSpecies(on).length, "a first bind is the player's").toBe(owned);
+    expect(on.summons.totalAttempts).toBe(b.binds!.bound + b.binds!.refused);
+    expect(b.essence).toBeGreaterThan(a.essence);
+    expect(b.items.map((i) => i.templateId + i.rarity)).toEqual(a.items.map((i) => i.templateId + i.rarity));
+    expect(b.gold).toBe(a.gold);
+    expect(b.kills).toBe(a.kills);
+  });
+});
