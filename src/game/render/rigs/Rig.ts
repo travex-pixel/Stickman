@@ -4,6 +4,7 @@ import { darken, lighten } from "../colors";
 import { clamp } from "../../engine/math";
 import { damp, easeInCubic, easeOutCubic, rand2, span } from "../anim/ease";
 import { NO_WHITE, Regalia, type RegaliaKind } from "./regalia";
+import { CrownedForm, type CrownLevel } from "./crowned";
 import { CHANNELS, Ch, computePose, meleeKit, snapsOnEnter, stateLambda, strikeWindow, type BodyStyle, type IdleRole, type MeleeKit, type Pose, type PoseInput, type WeaponType } from "./pose";
 
 export type { BodyStyle, WeaponType } from "./pose";
@@ -35,6 +36,8 @@ export interface RigSpec {
   idle?: IdleRole;
   /** A Rift Sovereign's regalia (rigs/regalia.ts): the boss, or its shadow in the army. */
   regalia?: RegaliaKind;
+  /** A crowned shadow's crown (rigs/crowned.ts): its crown of light and gilded regalia. */
+  crowned?: CrownLevel;
 }
 
 /** Blade length (rig units at scale 1) by weapon, for trails. */
@@ -162,6 +165,8 @@ export class Rig {
   private capeWhite: Graphics | null = null;
   /** A Sovereign's regalia (null for every other figure). */
   private regalia: Regalia | null = null;
+  /** A crowned shadow's crown and regalia (null for every other figure). */
+  private crowned: CrownedForm | null = null;
 
   constructor(spec: RigSpec) {
     this.spec = spec;
@@ -410,6 +415,23 @@ export class Rig {
         body0: body,
         accent: s.accent,
         eye: s.eye,
+      });
+    }
+    if (s.crowned) {
+      this.crowned = new CrownedForm(s.crowned, {
+        part: (draw) => this.part(draw),
+        u,
+        headR,
+        torsoW,
+        torsoH,
+        lowerArm,
+        torso: this.torso,
+        head: this.head,
+        armL: this.armL,
+        armR: this.armR,
+        bulky,
+        hasCrown: s.crown === true,
+        accent: s.accent,
       });
     }
 
@@ -666,6 +688,7 @@ export class Rig {
     this.applyPose();
     this.secondary(dt, state, speedFrac, moving);
     this.regalia?.update(dt, this.clock, state);
+    this.crowned?.update(dt, this.clock);
 
     const body = this.body;
     if (s.aura) {
@@ -1096,6 +1119,11 @@ export class Rig {
 
   get phase(): 1 | 2 {
     return this.regalia?.currentPhase ?? 1;
+  }
+
+  /** A crowned shadow's crown (0 for every other figure). */
+  get crownLevel(): number {
+    return this.crowned?.level ?? 0;
   }
 
   get regaliaKind(): RegaliaKind | null {
