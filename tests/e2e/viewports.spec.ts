@@ -506,3 +506,62 @@ for (const vp of VIEWPORTS) {
     }
   });
 }
+
+// A full army: one to six shadows in the field. The command switch keeps every label whole (six
+// round discs once cut "Guard" off at 412px), the discs never sit on it, and nothing leaves the screen.
+for (const w of [320, 360, 390, 412]) {
+  test(`one to six shadows keep clear of the army command at ${w}px`, async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: w === 320 ? 568 : 800 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    await waitForGame(page);
+    for (let n = 1; n <= 6; n++) {
+      await page.evaluate((n) => {
+        type Shadow = { instanceId: string; defId: string; level: number; xp: number; bond: number; shards: number; stars: number; deployed: boolean; recruitedAt: number };
+        const c = (window as unknown as { __ASCEND__: { profile: { tutorial: { finished: boolean }; progress: { bestStage: number; currentStage: number }; player: { level: number; rank: number }; skills: { unlocked: string[] }; ascension: { nodes: Record<string, number> }; summons: { collection: Shadow[]; firstSummonSeen: boolean } }; commit(): void; startRun(stage: number): void; closeModal(): void } }).__ASCEND__;
+        const p = c.profile;
+        p.tutorial.finished = true;
+        p.progress.bestStage = 30;
+        p.progress.currentStage = 30;
+        p.player.level = 120;
+        p.player.rank = 5;
+        p.skills.unlocked = ["c1", "c2", "c3"];
+        p.ascension.nodes.command = 1;
+        const ids = ["husk_blade", "ashborn_bulwark", "veilshot", "ember_acolyte", "bastion", "gravewalker"];
+        p.summons.collection = ids.map((defId, i) => ({ instanceId: `${defId}-a`, defId, level: 40, xp: 0, bond: 1, shards: 0, stars: 0, deployed: i < n, recruitedAt: i }));
+        p.summons.firstSummonSeen = true;
+        c.commit();
+        c.startRun(30);
+        for (let i = 0; i < 6; i++) c.closeModal();
+      }, n);
+      await expect(page.locator("[data-testid=summon-strip] [data-testid=army-disc]")).toHaveCount(n, { timeout: 10_000 });
+      const m = await page.evaluate(() => {
+        const box = (id: string) => {
+          const r = document.querySelector(`[data-testid=${id}]`)!.getBoundingClientRect();
+          return { l: r.left, r: r.right, t: r.top, b: r.bottom };
+        };
+        const discs = Array.from(document.querySelectorAll("[data-testid=summon-strip] [data-testid=army-disc]")).map((d) => {
+          const r = d.getBoundingClientRect();
+          return { l: r.left, r: r.right, t: r.top, b: r.bottom };
+        });
+        // A label cut short: its text is wider than the room it is drawn in.
+        const cut = ["command-follow", "command-aggressive", "command-guard"].filter((id) => {
+          const span = document.querySelector(`[data-testid=${id}] span.truncate`) as HTMLElement | null;
+          return !!span && span.scrollWidth > span.clientWidth + 0.5;
+        });
+        return { follow: box("command-follow"), guard: box("command-guard"), discs, cut, sw: document.documentElement.scrollWidth, iw: window.innerWidth };
+      });
+      expect(m.cut, `${n} shadows: every command label is whole`).toEqual([]);
+      expect(m.sw, `${n} shadows: no sideways scroll`).toBeLessThanOrEqual(m.iw);
+      const sw = { l: m.follow.l, r: m.guard.r, t: m.follow.t, b: m.follow.b };
+      for (const d of m.discs) {
+        expect(d.l, `${n} shadows: a disc inside the left edge`).toBeGreaterThanOrEqual(0);
+        expect(d.r, `${n} shadows: a disc inside the right edge`).toBeLessThanOrEqual(w);
+        // The switch's track is drawn 4px inside its 44px box.
+        const overlap = d.l < sw.r - 1 && sw.l < d.r - 1 && d.t < sw.b - 5 && sw.t + 4 < d.b - 1;
+        expect(overlap, `${n} shadows at ${w}px: a disc sits on the command switch`).toBe(false);
+      }
+      for (let i = 1; i < m.discs.length; i++) expect(m.discs[i]!.l, `${n} shadows: discs do not overlap each other`).toBeGreaterThanOrEqual(m.discs[i - 1]!.r - 0.5);
+    }
+    await ctx.close();
+  });
+}
