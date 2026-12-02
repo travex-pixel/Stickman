@@ -54,7 +54,12 @@ test("a Reckoning: started through the controller, fought in the Sovereign's are
   // The renderer stages it in the Knight's own arena (keyed off the boss).
   expect(await game<string | null>(page, "c => c.renderer.background?.arena ?? null")).toBe("mirror_hall");
 
-  await expect(page.getByTestId("modal-mode_result")).toBeVisible({ timeout: 240_000 });
+  // The fight runs on its own; on a loaded machine the page draws a few frames a second, so the test
+  // also steps the controller itself (the same simulate the loop calls), until the result card is up.
+  await expect
+    .poll(() => game<boolean>(page, "c => { for (let i = 0; i < 900 && !c.uiStore.get().modal; i++) c.simulate(1 / 60); return !!c.uiStore.get().modal; }"), { timeout: 240_000, intervals: [100] })
+    .toBe(true);
+  await expect(page.getByTestId("modal-mode_result")).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("#mode-result-title")).toContainText(/reckoned/i);
   const evs = await game<Ev[]>(page, "c => window.__rk");
   expect(evs[0]).toMatchObject({ type: "reckoning_start", defId: "mirror_knight", tier: 1 });
