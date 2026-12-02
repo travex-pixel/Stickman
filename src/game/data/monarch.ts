@@ -104,7 +104,7 @@ export interface CrownAbilityDef {
 export const CROWN_ABILITIES: Readonly<Record<CrownAbilityId, CrownAbilityDef>> = {
   hall_of_blades: { id: "hall_of_blades", shadow: "mirror_knight", name: "Hall of Blades", description: "Mirrors ring the warrior for 5 s: each blow he lands is struck again by a mirror image.", cooldown: 18 },
   eye_of_the_storm: { id: "eye_of_the_storm", shadow: "storm_titan", name: "Eye of the Storm", description: "A storm stands over the field for 6 s: lightning falls on the strongest foes every half second.", cooldown: 20 },
-  black_coronation: { id: "black_coronation", shadow: "void_queen", name: "Black Coronation", description: "The field kneels: foes are held for 2 s (a boss is not) and all take more from the army for 6 s.", cooldown: 22 },
+  black_coronation: { id: "black_coronation", shadow: "void_queen", name: "Black Coronation", description: "The field kneels: foes are held for 2 s (a boss is not) and all take more from the warrior and his army for 6 s.", cooldown: 22 },
   kings_return: { id: "kings_return", shadow: "crownless_king", name: "The King Returns", description: "Crowned again, his Royal Decree strikes a second lane and each shadow's Court grows.", cooldown: 0 },
   wardens_vigil: { id: "wardens_vigil", shadow: "hollow_warden", name: "Warden's Vigil", description: "Once a fight, a blow that would fell the warrior is taken by the Warden's oath instead.", cooldown: 0 },
 };
@@ -204,7 +204,7 @@ export const CROWN = {
   hall: { time: 5, warn: 0.35, share: 1.5, radius: 46 },
   /** Eye of the Storm: for `time` s, every `every` s, a bolt of `power` blows on each of the `bolts` strongest foes. */
   storm: { time: 6, warn: 0.5, every: 0.5, bolts: 2, power: 3, radius: 260 },
-  /** Black Coronation: foes held `hold` s (never a boss); all take `bonus` more from the army for `time` s. */
+  /** Black Coronation: foes held `hold` s (never a boss); all take `bonus` more from the warrior and his army for `time` s. */
   coronation: { warn: 0.6, hold: 2, time: 6, bonus: 0.25 },
   /** The King Returns: a second Royal Decree lane of `power` blows; Court `court` a shadow (was 0.03). */
   king: { power: 4, court: 0.05, half: 22, gap: 44 },

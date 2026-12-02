@@ -165,7 +165,7 @@ export function crownRuleText(defId: CrownableId, crown: number, from?: number):
     case "storm_titan":
       return `${CROWN.storm.bolts} bolts every ${num(CROWN.storm.every)} s, ${g((r) => CROWN.storm.power * r, times)} his blow each`;
     case "void_queen":
-      return `the kneeling take ${g((r) => CROWN.coronation.bonus * r, plus)} from the army`;
+      return `the kneeling take ${g((r) => CROWN.coronation.bonus * r, plus)} from him and his army`;
     case "crownless_king":
       return `the second lane ${g((r) => CROWN.king.power * r, times)} his blow, Court ${g((r) => CROWN.king.court * r, plus)} a shadow`;
     case "hollow_warden":
