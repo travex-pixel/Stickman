@@ -9,7 +9,7 @@ import type { AbilityId, EquipSlot, PanelId, SummonCommand, UpgradeableStat, Wea
 import { createDefaultProfile, type EquipmentItem, type Profile, type SummonInstance } from "./progression/profile";
 import { buildLoadout } from "./progression/loadout";
 import { applyXp } from "./progression/xp";
-import { upgradeStat as doUpgradeStat, type UpgradeAttempt } from "./progression/upgrades";
+import { buyMaxStat as doBuyMaxStat, enhanceAll as doEnhanceAll, upgradeItemOnce, upgradeStat as doUpgradeStat, type BuyMaxResult, type EnhanceAllResult, type UpgradeAttempt } from "./progression/upgrades";
 import { canUnlockSkill, unlockSkill as doUnlockSkill } from "./progression/skills";
 import { SKILLS } from "./data/skills";
 import { MASTERY_NAME, SIGNATURES, SYNERGIES, type EvolutionId, type MasteryTier, type SignatureId, type SynergyId, type VisualQuality } from "./data/signatures";
@@ -48,7 +48,7 @@ import { RANK_STEPS, nextRankStep, promote } from "./progression/ranks";
 import { ELITES } from "./data/elites";
 import { GEAR_EFFECTS } from "./data/gearEffects";
 import { stageScale } from "./data/regions";
-import { EQUIPMENT_LEVEL_CAP, equipmentUpgradeCost, fuseItems, salvageValue } from "./economy/loot";
+import { fuseItems, salvageValue } from "./economy/loot";
 import { INVENTORY_CAP } from "./data/equipment";
 import { IndexedDbSaveManager } from "@/persistence/SaveManager";
 import { applyOfflineProgress, elapsedAway, OFFLINE_MIN_SECONDS, type OfflineSummary } from "./progression/offline";
@@ -2107,6 +2107,57 @@ export class GameController {
     this.commit();
   }
 
+  /**
+   * Buy max: as many levels of `stat` as gold allows, in one tap (the hold's own purchase, repeated:
+   * the same prices and levels). One sound and one line; a milestone crossed still says so.
+   */
+  buyMaxStat(stat: UpgradeableStat): BuyMaxResult {
+    this.userGesture();
+    const p = this.profile;
+    const before = p.player.statLevels[stat];
+    const res = doBuyMaxStat(p, stat);
+    if (res.levels === 0) {
+      this.sfx("error", { volume: 0.3 });
+      return res;
+    }
+    this.objectiveEvent("upgrades", res.levels);
+    this.coachUpgrade = false;
+    const after = p.player.statLevels[stat];
+    const milestones = (stat === "attack" || stat === "maxHp") ? Math.floor(after / MILESTONE_EVERY) - Math.floor(before / MILESTONE_EVERY) : 0;
+    if (milestones > 0) {
+      this.sfx("level_up", { volume: 0.8, rate: 1.1 });
+      this.renderer?.flash(0xe9c97a, 0.25);
+      this.renderer?.levelUpBurst();
+    }
+    this.toast(`${STAT_LABEL[stat]} +${res.levels} level${res.levels === 1 ? "" : "s"} for ${fmt(res.cost)} gold${milestones > 0 ? ` · milestone ×${MILESTONE_MULT}${milestones > 1 ? ` (${milestones})` : ""}` : ""}`, "level");
+    if (this.uiStore.get().guide?.target.startsWith("upgrade-")) this.uiStore.update((u) => ({ ...u, guide: null }));
+    this.sfx("upgrade", { volume: 0.6, rate: 1.05 });
+    this.refreshLoadout();
+    this.completeTutorialIf("upgrade");
+    this.afterProgression();
+    this.commit();
+    return res;
+  }
+
+  /** Enhance all: every worn item as far as gold allows, the cheapest level first; one line for it all. */
+  enhanceAll(): EnhanceAllResult {
+    this.userGesture();
+    const res = doEnhanceAll(this.profile);
+    if (res.levels === 0) {
+      this.sfx("error", { volume: 0.3 });
+      this.toast(this.profile.equipment.inventory.length ? "Nothing worn can be enhanced with the gold you have" : "Nothing worn to enhance", "info");
+      return res;
+    }
+    this.objectiveEvent("upgrades", res.levels);
+    this.toast(`Enhanced ${res.items.length} item${res.items.length === 1 ? "" : "s"}: +${res.levels} level${res.levels === 1 ? "" : "s"} for ${fmt(res.cost)} gold`, "level");
+    this.sfx("upgrade", { volume: 0.6 });
+    this.sfx("equip", { volume: 0.5, rate: 1.1 });
+    this.refreshLoadout();
+    this.afterProgression();
+    this.commit();
+    return res;
+  }
+
   upgradeStat(stat: UpgradeableStat): UpgradeAttempt {
     const res = doUpgradeStat(this.profile, stat);
     if (res.ok) {
@@ -2151,13 +2202,7 @@ export class GameController {
   }
 
   upgradeItem(uid: string): boolean {
-    const p = this.profile;
-    const item = p.equipment.inventory.find((i) => i.uid === uid);
-    if (!item || item.level >= EQUIPMENT_LEVEL_CAP) return false;
-    const cost = equipmentUpgradeCost(item);
-    if (p.player.gold < cost) return false;
-    p.player.gold -= cost;
-    item.level += 1;
+    if (upgradeItemOnce(this.profile, uid) === null) return false;
     this.objectiveEvent("upgrades", 1);
     this.sfx("upgrade", { volume: 0.5, minInterval: 30 });
     this.refreshLoadout();

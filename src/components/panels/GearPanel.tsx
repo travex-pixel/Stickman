@@ -21,6 +21,7 @@ import type { EquipmentItem, Profile } from "@/game/progression/profile";
 import { BAG_LEND, bagItems, equippedItems, itemLend, itemStatTotals } from "@/game/progression/stats";
 import { bagByGain, equipBestPlan, equipGain, powerBreakdown, powerOf, wornGain } from "@/game/progression/power";
 import { fmt, fmtStat } from "@/lib/format";
+import { enhanceAllPreview, type EnhanceAllResult } from "@/game/progression/upgrades";
 import { cn } from "@/lib/cn";
 
 const SLOT_ICON: Record<EquipSlot, IconName> = { weapon: "sword", helm: "helm", chest: "chest", gloves: "gloves", boots: "boots", relic: "relic" };
@@ -71,6 +72,7 @@ export default function GearPanel() {
     setView(v);
   };
   const plan = equipBestPlan(profile);
+  const enhance = enhanceAllPreview(profile);
   return (
     <div className={cn("flex h-full min-h-0 flex-col px-4", short ? "pt-1.5 pb-1.5" : "pt-2.5 pb-2.5")}>
       {selected ? (
@@ -79,7 +81,7 @@ export default function GearPanel() {
         <>
           <div className="flex shrink-0 items-center justify-between gap-2">
             <Segmented<View> value={view} onChange={choose} label="Gear view" className="-ml-[3px]">
-              <Segment id="worn" data-testid="gear-view-worn">
+              <Segment id="worn" badge={enhance.levels > 0 && view !== "worn"} data-testid="gear-view-worn">
                 Worn
               </Segment>
               <Segment id="bag" badge={upgrade && view !== "bag"} data-testid="gear-view-bag">
@@ -100,7 +102,7 @@ export default function GearPanel() {
               {plan.gain >= 1 && <span className="tnum hidden min-[360px]:inline">+{fmt(plan.gain)}</span>}
             </button>
           </div>
-          {view === "worn" ? <WornView profile={profile} short={short} /> : <BagView profile={profile} bag={bag} short={short} />}
+          {view === "worn" ? <WornView profile={profile} short={short} enhance={enhance} /> : <BagView profile={profile} bag={bag} short={short} />}
         </>
       )}
     </div>
@@ -108,7 +110,7 @@ export default function GearPanel() {
 }
 
 /** The six slots as cards: the item's name, its main stat, and its effect or set. */
-function WornView({ profile, short }: { profile: Profile; short: boolean }) {
+function WornView({ profile, short, enhance }: { profile: Profile; short: boolean; enhance: EnhanceAllResult }) {
   const c = useController();
   const tall = usePanelDetent() === "tall";
   const counts = setCounts(equippedItems(profile).map((i) => i.templateId));
@@ -127,8 +129,58 @@ function WornView({ profile, short }: { profile: Profile; short: boolean }) {
           return <WornCard key={slot} slot={slot} item={item} profile={profile} counts={counts} detail={tall && !short} onSelect={() => item && c.selectItem(item.uid)} />;
         })}
       </div>
+      <EnhanceAll profile={profile} plan={enhance} short={short} />
     </div>
   );
+}
+
+/**
+ * Enhance all: every worn item as far as gold allows, the cheapest level first, in one tap with one
+ * line after. Before the tap it says how many levels, on how many items, for how much. Each item's own
+ * Upgrade (a hold, one level at a time) stays in its detail.
+ */
+function EnhanceAll({ profile, plan, short }: { profile: Profile; plan: EnhanceAllResult; short: boolean }) {
+  const c = useController();
+  const worn = equippedItems(profile);
+  if (worn.length === 0) return null;
+  const allMax = worn.every((i) => i.level >= EQUIPMENT_LEVEL_CAP);
+  const cheapest = allMax ? 0 : Math.min(...worn.filter((i) => i.level < EQUIPMENT_LEVEL_CAP).map((i) => equipmentUpgradeCost(i)));
+  const can = plan.levels > 0;
+  const gain = can ? powerOf(withLevels(profile, plan)) - powerOf(profile) : 0;
+  return (
+    <button
+      className={cn("press mt-1.5 flex shrink-0 items-center justify-between gap-2 rounded-[14px] px-3", short ? "h-11" : "h-12", can ? "bg-bg-3 shadow-[inset_0_0_0_1px_rgba(218,184,108,0.45)]" : "bg-bg-2")}
+      onClick={() => c.enhanceAll()}
+      disabled={allMax}
+      data-testid="enhance-all"
+      data-levels={plan.levels}
+      data-cost={plan.cost}
+      aria-label={allMax ? "Every worn item is at its cap" : can ? `Enhance all: +${plan.levels} levels on ${plan.items.length} items for ${fmt(plan.cost)} gold, +${fmt(gain)} Power` : `Enhance all: the cheapest next level costs ${fmt(cheapest)} gold`}
+    >
+      <span className="flex min-w-0 flex-col items-start">
+        <span className={cn("t-label flex items-center gap-1.5", can ? "text-gold" : allMax ? "text-t3" : "text-t1")}>
+          {can && <span className="h-1.5 w-1.5 rounded-full bg-gold" aria-hidden="true" />}
+          Enhance all
+        </span>
+        {!short && <span className="t-caption text-t2 truncate">{allMax ? `Every worn item is at +${EQUIPMENT_LEVEL_CAP}` : can ? `${plan.items.length} item${plan.items.length === 1 ? "" : "s"}, cheapest levels first` : "Worn gear, as far as gold allows"}</span>}
+      </span>
+      {!allMax && (
+        <span className="flex shrink-0 items-center gap-2 t-label tnum">
+          {can && <span className="text-jade">+{plan.levels} Lv{gain >= 1 ? <span className="hidden min-[360px]:inline"> · +{fmt(gain)}</span> : null}</span>}
+          <span className={cn("flex items-center gap-1", can ? "text-gold" : "text-t3")}>
+            <CurrencyGlyph kind="gold" size={6} className={can ? undefined : "!bg-t3"} />
+            {fmt(can ? plan.cost : cheapest)}
+          </span>
+        </span>
+      )}
+    </button>
+  );
+}
+
+/** The profile with Enhance all's levels applied (for the Power it would add). */
+function withLevels(profile: Profile, plan: EnhanceAllResult): Profile {
+  const to = new Map(plan.items.map((i) => [i.uid, i.to]));
+  return { ...profile, equipment: { ...profile.equipment, inventory: profile.equipment.inventory.map((i) => (to.has(i.uid) ? { ...i, level: to.get(i.uid)! } : i)) } };
 }
 
 function WornCard({ slot, item, profile, counts, detail, onSelect }: { slot: EquipSlot; item: EquipmentItem | undefined; profile: Profile; counts: Map<string, number>; detail: boolean; onSelect: () => void }) {

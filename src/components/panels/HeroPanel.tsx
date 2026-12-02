@@ -16,6 +16,7 @@ import { bestStatBuy, computePlayerStats, isStatUnlocked, profilePower, MILESTON
 import type { Profile } from "@/game/progression/profile";
 import { canAttemptTrial, nextRankStep, rankLetter } from "@/game/progression/ranks";
 import { nextGoal } from "@/game/progression/milestones";
+import { buyMaxPreview } from "@/game/progression/upgrades";
 import { fmt, fmtStat } from "@/lib/format";
 import { cn } from "@/lib/cn";
 
@@ -30,11 +31,20 @@ const STAT_ICON: Record<UpgradeableStat, IconName> = { attack: "sword", maxHp: "
 /** Stats whose every 25th level multiplies them: their cells carry a gold milestone line. */
 const MILESTONE_STATS: UpgradeableStat[] = ["attack", "maxHp"];
 
+/** How a stat cell buys: one level per step of a hold, or every level gold allows in one tap. Kept for the session. */
+type BuyMode = "one" | "max";
+let chosenBuyMode: BuyMode = "one";
+
 /** Objective: get stronger now. Primary action: hold a stat. */
 export default function HeroPanel() {
   const c = useController();
   const profile = useProfileRef();
   const short = useShortScreen();
+  const [buyMode, setBuyMode] = useState<BuyMode>(chosenBuyMode);
+  const toggleBuy = () => {
+    chosenBuyMode = buyMode === "one" ? "max" : "one";
+    setBuyMode(chosenBuyMode);
+  };
   const stats = computePlayerStats(profile);
   const power = profilePower(profile);
   // Until the first purchase, a caption teaches the hold.
@@ -44,8 +54,9 @@ export default function HeroPanel() {
   return (
     <div className={cn("flex flex-col h-full min-h-0 px-4", short ? "pt-2" : "pt-4")}>
       <div className={cn("flex items-end justify-between gap-3 shrink-0", short ? "mb-1" : "mb-3")}>
-        <PowerReadout power={power} short={short} onOpen={() => c.openPower()} />
+        <PowerReadout power={power} short={short} bare={short && upgraded} onOpen={() => c.openPower()} />
         <div className="flex items-center gap-2 min-w-0">
+          {upgraded && <BuyModeToggle mode={buyMode} onToggle={toggleBuy} />}
           <AscendBadge />
           <RankBadge />
         </div>
@@ -53,7 +64,7 @@ export default function HeroPanel() {
       {upgraded && <NextGoal />}
       <div className="grid grid-cols-2 grid-rows-3 flex-1 min-h-0 -mx-4 shadow-[inset_0_1px_0_var(--line)]">
         {STATS.map((s, i) => (
-          <StatCell key={s} stat={s} index={i} profile={profile} value={stats[s]} next={previewNext(profile, s)[s]} best={s === bestBuy} onUpgrade={() => c.upgradeStat(s).ok} onDenied={() => c.audio.play("error", { volume: 0.3, minInterval: 200 })} onRoad={(road, text) => (road === "limit-ready" ? c.openAscension() : c.toast(text, "info"))} />
+          <StatCell key={s} stat={s} index={i} profile={profile} value={stats[s]} max={buyMode === "max"} best={s === bestBuy} onUpgrade={() => c.upgradeStat(s).ok} onBuyMax={() => c.buyMaxStat(s).levels > 0} onDenied={() => c.audio.play("error", { volume: 0.3, minInterval: 200 })} onRoad={(road, text) => (road === "limit-ready" ? c.openAscension() : c.toast(text, "info"))} />
         ))}
       </div>
       {!upgraded && !short && (
@@ -66,10 +77,32 @@ export default function HeroPanel() {
   );
 }
 
-/** Derived stats after one more level of `stat`, so the cell can show what the hold will buy. */
-function previewNext(profile: Profile, stat: UpgradeableStat) {
-  const clone: Profile = { ...profile, player: { ...profile.player, statLevels: { ...profile.player.statLevels, [stat]: profile.player.statLevels[stat] + 1 } } };
+/** Derived stats after `levels` more levels of `stat`, so the cell can show what the hold (or Buy max) will buy. */
+function previewNext(profile: Profile, stat: UpgradeableStat, levels = 1) {
+  const clone: Profile = { ...profile, player: { ...profile.player, statLevels: { ...profile.player.statLevels, [stat]: profile.player.statLevels[stat] + levels } } };
   return computePlayerStats(clone);
+}
+
+/**
+ * Buy ×1 or Buy max: in max, a tap on a stat buys every level gold allows (to its cap), and each
+ * cell says beforehand how many and for how much. The hold, one level at a time, is the other mode.
+ */
+function BuyModeToggle({ mode, onToggle }: { mode: BuyMode; onToggle: () => void }) {
+  const max = mode === "max";
+  return (
+    <button
+      className={cn("press-pill flex h-11 shrink-0 items-center gap-1.5 t-label whitespace-nowrap", max ? "text-gold" : "text-t1")}
+      onClick={onToggle}
+      data-testid="buy-mode"
+      data-mode={mode}
+      aria-pressed={max}
+      aria-label={max ? "Buying max: a tap buys every level you can afford. Tap to buy one level at a time" : "Buying one level at a time. Tap to buy max"}
+    >
+      {max && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-gold" aria-hidden="true" />}
+      <span className="hidden min-[360px]:inline text-t2">Buy</span>
+      {max ? "Max" : "×1"}
+    </button>
+  );
 }
 
 function fmtDelta(stat: UpgradeableStat, d: number): string {
@@ -84,10 +117,12 @@ interface CellProps {
   index: number;
   profile: Profile;
   value: number;
-  next: number;
+  /** Buy max: a tap buys every level gold allows; the cell shows how many and the cost first. */
+  max: boolean;
   /** The cheapest affordable upgrade: marked so the eye has somewhere to start. */
   best: boolean;
   onUpgrade: () => boolean;
+  onBuyMax: () => boolean;
   onDenied: () => void;
   /** A tap on a stat at its end: what raises it ("limit-ready" opens Ascension) or why it stops. */
   onRoad: (road: string, explain: string) => void;
@@ -98,7 +133,7 @@ interface CellProps {
  * level adds, the cost as a gold-tint pill. A 1px gold line along the foot shows the way to the
  * next milestone; reaching it tints the cell once.
  */
-function StatCell({ stat, index, profile, value, next, best, onUpgrade, onDenied, onRoad }: CellProps) {
+function StatCell({ stat, index, profile, value, max, best, onUpgrade, onBuyMax, onDenied, onRoad }: CellProps) {
   const level = profile.player.statLevels[stat];
   const cap = statCap(profile, stat);
   const cost = statUpgradeCost(stat, level);
@@ -108,6 +143,9 @@ function StatCell({ stat, index, profile, value, next, best, onUpgrade, onDenied
   const capped = level >= cap || ceiling;
   const affordable = profile.player.gold >= cost;
   const unlocked = isStatUnlocked(profile, stat);
+  // In Buy max: exactly what a tap would buy (the hold's own purchase, repeated on a copy).
+  const plan = max && unlocked && affordable ? buyMaxPreview(profile, stat) : null;
+  const next = previewNext(profile, stat, plan && plan.levels > 0 ? plan.levels : 1)[stat];
   const rule = statUnlockRule(stat);
   const [pill, shake] = useShake<HTMLSpanElement>();
   const tint = useRef<HTMLSpanElement>(null);
@@ -178,6 +216,48 @@ function StatCell({ stat, index, profile, value, next, best, onUpgrade, onDenied
     shake();
     onDenied();
   };
+  if (max) {
+    const levels = plan?.levels ?? 0;
+    return (
+      <div className={edges} data-testid={`stat-card-${stat}`}>
+        <button
+          type="button"
+          className="press-fill absolute inset-0 flex items-center justify-between gap-1.5 px-3 min-[400px]:px-4 text-left select-none"
+          onClick={() => (levels > 0 ? onBuyMax() : deny())}
+          data-guide={`upgrade-${stat}`}
+          data-testid={`upgrade-${stat}`}
+          data-max-levels={levels}
+          data-max-cost={plan?.cost ?? 0}
+          aria-label={levels > 0 ? `Buy max: ${STAT_LABEL[stat]} +${levels} level${levels === 1 ? "" : "s"} for ${fmt(plan!.cost)} gold` : `${STAT_LABEL[stat]}: the next level costs ${fmt(cost)} gold`}
+        >
+          <span ref={tint} className="pointer-events-none absolute inset-0 bg-[var(--tint-gold)] opacity-0" aria-hidden="true" />
+          <span className="relative flex flex-col min-w-0">
+            <span className="t-label text-t2 flex items-center gap-1.5 min-w-0">
+              <Icon name={STAT_ICON[stat]} size={13} className="shrink-0 hidden min-[360px]:block" />
+              <span className="truncate">{label}</span>
+            </span>
+            <span className="flex items-baseline gap-1.5 min-w-0">
+              <span ref={valueRef} className="inline-block origin-left">
+                <span data-testid={`stat-value-${stat}`}>
+                  <Ticker value={value} format={(v) => fmtStat(stat, v)} className="t-num-serif text-t1" />
+                </span>
+              </span>
+              {levels > 0 && <span className="t-label font-semibold text-jade tnum truncate hidden min-[360px]:inline-block">{fmtDelta(stat, next - value)}</span>}
+            </span>
+          </span>
+          <span className="relative shrink-0 flex flex-col items-end gap-px">
+            <span ref={pill} className={cn("relative flex items-center gap-[5px] rounded-full h-8 px-2.5 min-[360px]:px-3 t-num-m", levels > 0 ? "bg-bg-3 text-gold shadow-[inset_0_0_0_1px_rgba(218,184,108,0.45),0_1px_0_rgba(0,0,0,0.5)]" : "bg-bg-2 text-t3")} data-testid={`buy-max-${stat}`}>
+              <CurrencyGlyph kind="gold" size={6} className={levels > 0 ? undefined : "!bg-t3"} />
+              {fmt(levels > 0 ? plan!.cost : cost)}
+            </span>
+            <span className={cn("t-caption tnum pr-2", levels > 0 ? "text-gold" : "text-t3")} data-testid={`stat-level-${stat}`}>
+              {levels > 0 ? `+${levels} · Lv ${level + levels}` : `Lv ${level}`}
+            </span>
+          </span>
+        </button>
+      </div>
+    );
+  }
   return (
     <div className={edges} data-testid={`stat-card-${stat}`}>
       <HoldButton
@@ -252,7 +332,7 @@ function RankBadge() {
       {ready && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-gold" aria-hidden="true" />}
       <span className="truncate">
         Rank {rankLetter(profile.player.rank)}
-        <span className={ready ? "text-t1" : "text-t2"}>{step ? (ready ? " · Trial ready" : <span className="hidden min-[360px]:inline"> · Lv {step.level}</span>) : " · Top rank"}</span>
+        <span className={ready ? "text-t1" : "text-t2"}>{step ? (ready ? " · Trial ready" : <span className="hidden min-[360px]:inline"> · Lv {step.level}</span>) : <span className="hidden min-[360px]:inline"> · Top rank</span>}</span>
       </span>
     </button>
   );
@@ -282,7 +362,7 @@ function AscendBadge() {
 }
 
 /** Power: the headline number. Every purchase visibly lands: it counts up and a "+x%" rises beside it. */
-function PowerReadout({ power, short, onOpen }: { power: number; short: boolean; onOpen: () => void }) {
+function PowerReadout({ power, short, bare = false, onOpen }: { power: number; short: boolean; bare?: boolean; onOpen: () => void }) {
   const prev = useRef(power);
   const [gain, setGain] = useState<{ id: number; pct: number } | null>(null);
   useEffect(() => {
@@ -302,7 +382,8 @@ function PowerReadout({ power, short, onOpen }: { power: number; short: boolean;
   }, [power]);
   return (
     <button className={cn("press -ml-2 -my-1 flex min-w-0 min-h-11 rounded-[12px] px-2 py-1 text-left", short ? "items-baseline gap-2" : "flex-col")} onClick={onOpen} data-testid="power-button" aria-label={`Power ${fmt(power)}: see where it comes from`}>
-      <span className="t-label text-t2 flex items-center gap-1">
+      {/* On a short phone beside Buy ×1 / Max the word gives way (under 360px) to the number alone. */}
+      <span className={cn("t-label text-t2 flex items-center gap-1", bare && "max-[359px]:hidden")}>
         Power
         <Icon name="chevron" size={12} className="text-t3" />
       </span>
