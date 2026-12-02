@@ -1434,7 +1434,8 @@ as a larger star inside a wide white shell, and throws white embers that burst i
 stars with a white-hot heart (Master: six-ray chains); Consumption carries the fallen's souls orbiting
 the next core, which collapses larger. World Eater is a larger dragon sweeping the whole depth; Soul
 Feeder runs pale soul light down the spine from the start (two pulses, brighter with each soul fed)
-and tears thick souls into the maw; Ancient Devourer climbs out of the frame and dives
+and tears thick souls into the maw, its stored charge circling the head as one soul light a stack
+(carried to the next cast, as the charge is) until the bite that spends it breaks them in a soul ring; Ancient Devourer climbs out of the frame and dives
 from above onto its landing. Afterimage leaves a chain of copies behind every blink; Executioner gives
 the clones crimson eyes, reticles on the wounded and a guillotine stroke from above; Phantom King
 crowns the clones in gilt and their cuts throw violet sparks. Fallen Star sends smaller meteors with
@@ -1847,6 +1848,21 @@ and when he is down.
   health bar shows them); the words that say what happened (Perfect, Guard broken, BREAK ×n, Refused,
   an ability's or ultimate's name) stay, since they carry what a number cannot, and Blocked, which
   repeats on every guarded blow, goes.
+
+**With the Monarch update** (the two were built apart; checked together):
+- The Legion Strike moves the shadows' own figures to its target with body modifiers, after the cover
+  test. Its bodies count as its show (`MonarchDirector.involved`) from the blink in to the blink back:
+  never faded or drawn behind the warrior for it, their fade dropped at once; a body moved by a
+  modifier is drawn at the depth of where it is moved.
+- Banners read: the Reckoning's title card and the Legion Strike's name sit in the screen layer, above
+  the figures, and the figures and words also keep out of their rects while they show (to the nearer
+  side; `MonarchDirector.banners`, `DamageNumbers.setBanners`). Words (STAGGERED, Sovereign's Fury, a
+  name) keep their place before figures when they meet.
+- The top of the view follows the interface: the top cluster reports where its standing rows end (the
+  boss bar, a mode's status, the army row, which wraps on a narrow phone; `setHudTop`), and figures,
+  words, prismatic figures and the Fury's total keep 6 px under it (never above the 46 px margin).
+- Every flash, the Monarch update's included, goes through the renderer's one `FlashBudget` (three a
+  second, 0.45 at most, none with reduced effects); no director budgets alone.
 
 **Measured** (production builds, software WebGL, the owner's save with both Sovereign shadows bound
 and the best six deployed; evidence and tools in `scratchpad/monarch/clarity/`). Each fight is replayed
